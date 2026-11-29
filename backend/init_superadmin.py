@@ -1,5 +1,6 @@
 import os
 import sys
+import secrets
 import datetime
 from backend.config import Config
 from backend.app.extensions import Database, hash_password
@@ -44,7 +45,7 @@ def initialize_superadmin():
             "REASSIGN_DEPARTMENT", "MANAGE_PROGRESS", "RESOLVE_COMPLAINT",
             "VIEW_ANALYTICS", "VIEW_MAP", "VIEW_CRITICAL", "VIEW_URGENT",
             "EMERGENCY_RESPONSE", "MANAGE_DEPARTMENTS", "MANAGE_EMERGENCY_SERVICES",
-            "VIEW_AUDIT_LOGS", "MANAGE_USERS", "MANAGE_ADMINS"
+            "VIEW_AUDIT_LOGS", "MANAGE_USERS", "MANAGE_ADMINS", "DELETE_COMPLAINT"
         ],
         "active": True,
         "created_by": "SYSTEM_INITIALIZER",
@@ -116,7 +117,8 @@ def initialize_departments():
 
     now = datetime.datetime.now(datetime.timezone.utc)
     seeded_count = 0
-    default_password_hash = hash_password("DeptCivicAI@2026!")
+    initial_dept_pw = Config.INITIAL_DEPARTMENT_PASSWORD or secrets.token_urlsafe(16)
+    default_password_hash = hash_password(initial_dept_pw)
 
     try:
         for dept in DEFAULT_DEPARTMENTS:

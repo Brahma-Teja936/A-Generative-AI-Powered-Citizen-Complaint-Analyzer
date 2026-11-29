@@ -9,7 +9,6 @@ from backend.app.services.complaint_service import ComplaintService
 emergency_bp = Blueprint("emergency", __name__)
 
 @emergency_bp.route("", methods=["GET"])
-@roles_required("ADMIN", "SUPER_ADMIN")
 @permissions_required("EMERGENCY_RESPONSE")
 def list_emergency_incidents():
     """
@@ -22,6 +21,8 @@ def list_emergency_incidents():
     query = {
         "is_training_data": False,
         "record_type": "LIVE",
+        "status": {"$nin": ["RESOLVED", "CLOSED"]},
+        "emergency_status": {"$ne": "EMERGENCY_RESOLVED"},
         "$or": [
             {"emergency_status": {"$ne": None}},
             {"severity": "CRITICAL"},
@@ -33,10 +34,11 @@ def list_emergency_incidents():
     return jsonify({"incidents": serialize_doc(incidents)}), 200
 
 @emergency_bp.route("/<complaint_id>", methods=["GET"])
-@roles_required("ADMIN", "SUPER_ADMIN")
 @permissions_required("EMERGENCY_RESPONSE")
 def get_incident_details(complaint_id):
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
     complaint = ComplaintService.get_complaint_by_id(complaint_id, viewer_role="ADMIN")
     if not complaint:
         return jsonify({"error": "Incident complaint not found"}), 404
@@ -149,22 +151,41 @@ def create_service():
         return jsonify({"error": str(e)}), 400
 
 @emergency_bp.route("/services/<service_id>", methods=["PUT"])
-@roles_required("ADMIN", "SUPER_ADMIN")
 @permissions_required("MANAGE_EMERGENCY_SERVICES")
 def update_service(service_id):
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
     data = request.get_json() or {}
+    allowed_fields = {"service_type", "organization_name", "phone", "email", "address", "service_area", "active"}
+    clean_updates = {k: v for k, v in data.items() if k in allowed_fields}
+    if "latitude" in data and "longitude" in data:
+        try:
+            clean_updates["location"] = {
+                "type": "Point",
+                "coordinates": [float(data["longitude"]), float(data["latitude"])]
+            }
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid latitude or longitude"}), 400
+    if not clean_updates:
+        return jsonify({"error": "No valid fields to update"}), 400
+
     obj_id = ObjectId(service_id) if ObjectId.is_valid(service_id) else service_id
-    db.emergency_services.update_one({"_id": obj_id}, {"$set": data})
+    res = db.emergency_services.update_one({"_id": obj_id}, {"$set": clean_updates})
+    if res.matched_count == 0:
+        return jsonify({"error": "Emergency service not found"}), 404
     updated = db.emergency_services.find_one({"_id": obj_id})
     return jsonify(serialize_doc(updated)), 200
 
 @emergency_bp.route("/services/<service_id>", methods=["DELETE"])
-@roles_required("ADMIN", "SUPER_ADMIN")
 @permissions_required("MANAGE_EMERGENCY_SERVICES")
 def delete_service(service_id):
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
     obj_id = ObjectId(service_id) if ObjectId.is_valid(service_id) else service_id
     # Soft deactivation
-    db.emergency_services.update_one({"_id": obj_id}, {"$set": {"active": False}})
+    res = db.emergency_services.update_one({"_id": obj_id}, {"$set": {"active": False}})
+    if res.matched_count == 0:
+        return jsonify({"error": "Emergency service not found"}), 404
     return jsonify({"message": "Emergency service deactivated"}), 200

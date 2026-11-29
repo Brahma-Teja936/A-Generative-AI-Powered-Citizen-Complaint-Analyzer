@@ -20,24 +20,19 @@ const AVAILABLE_PERMISSIONS = [
   { id: 'MANAGE_EMERGENCY_SERVICES', label: 'Manage Emergency Services' },
   { id: 'VIEW_AUDIT_LOGS', label: 'View Audit Logs' },
   { id: 'MANAGE_USERS', label: 'Manage Citizen Users' },
+  { id: 'DELETE_COMPLAINT', label: 'Delete Complaints' },
 ];
 
 export const AdminManagement = () => {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showPasswords, setShowPasswords] = useState({});
-  const [copied, setCopied] = useState({});
+  const [tempCreds, setTempCreds] = useState(null);
+  const [copied, setCopied] = useState(false);
 
-  const toggleShowPassword = (id) => {
-    setShowPasswords(prev => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const copyToClipboard = (text, id) => {
+  const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
-    setCopied(prev => ({ ...prev, [id]: true }));
-    setTimeout(() => {
-      setCopied(prev => ({ ...prev, [id]: false }));
-    }, 2000);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   // Create Modal
@@ -83,7 +78,7 @@ export const AdminManagement = () => {
 
     setCreating(true);
     try {
-      await api.post('/admin/admins', {
+      const res = await api.post('/admin/admins', {
         name,
         email,
         username,
@@ -91,14 +86,15 @@ export const AdminManagement = () => {
         password,
         permissions: selectedPermissions
       });
+      setTempCreds({ label: `Created ${username}`, password: res.data?.temporary_password || password });
       setCreateModal(false);
       setName('');
       setEmail('');
       setUsername('');
+      setPhone('');
       setPassword('');
       setConfirmPassword('');
       fetchAdmins();
-      alert('Administrator created successfully.');
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create administrator');
     } finally {
@@ -127,20 +123,47 @@ export const AdminManagement = () => {
   const handleResetPassword = async (e) => {
     e.preventDefault();
     if (!targetAdmin || !newPassword) return;
+    if (newPassword.length < 6) {
+      alert('Password must be at least 6 characters long.');
+      return;
+    }
     try {
-      await api.post(`/admin/admins/${targetAdmin.id || targetAdmin._id}/reset-password`, {
+      const res = await api.post(`/admin/admins/${targetAdmin.id || targetAdmin._id}/reset-password`, {
         password: newPassword
       });
+      setTempCreds({ label: `Reset password for ${targetAdmin.username}`, password: res.data?.temporary_password || newPassword });
       setPwModal(false);
       setNewPassword('');
-      alert('Administrator password reset successfully.');
+      fetchAdmins();
     } catch (err) {
-      alert('Failed to reset password');
+      alert(err.response?.data?.error || 'Failed to reset password');
     }
   };
 
   return (
     <div className="space-y-6">
+      {tempCreds && (
+        <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-700/70 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-200">
+          <div>
+            <span className="font-bold">{tempCreds.label}.</span>{' '}
+            One-time temporary password (not stored in plaintext):{' '}
+            <code className="px-2 py-0.5 rounded bg-slate-950 text-emerald-300 font-mono">{tempCreds.password}</code>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => copyToClipboard(tempCreds.password)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-800/60 hover:bg-emerald-700 text-white inline-flex items-center space-x-1"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+            <button type="button" onClick={() => setTempCreds(null)} className="text-slate-400 hover:text-white px-2">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-extrabold text-white">Administrator Accounts Management</h2>
@@ -173,7 +196,7 @@ export const AdminManagement = () => {
                   <th className="p-3.5">Role</th>
                   <th className="p-3.5">Permissions</th>
                   <th className="p-3.5">Status</th>
-                  <th className="p-3.5">Assigned Password</th>
+                  <th className="p-3.5">Password Updated</th>
                   <th className="p-3.5">Last Login</th>
                   <th className="p-3.5 text-right">Actions</th>
                 </tr>
@@ -203,35 +226,10 @@ export const AdminManagement = () => {
                         {a.active ? 'ACTIVE' : 'DEACTIVATED'}
                       </span>
                     </td>
-                    <td className="p-3.5">
-                      <div className="flex items-center space-x-1.5 font-mono">
-                        <span className="text-slate-200 bg-slate-950 px-2 py-1 rounded border border-slate-800 text-[11px] min-w-[85px] inline-block text-center">
-                          {showPasswords[a.id || a._id] ? (a.latest_password_plain || 'Not recorded') : '••••••••'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => toggleShowPassword(a.id || a._id)}
-                          className="p-1 rounded text-slate-400 hover:text-white"
-                          title={showPasswords[a.id || a._id] ? "Hide password" : "Show password"}
-                        >
-                          {showPasswords[a.id || a._id] ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                        {a.latest_password_plain && (
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(a.latest_password_plain, a.id || a._id)}
-                            className="p-1 rounded text-slate-400 hover:text-emerald-400"
-                            title="Copy password"
-                          >
-                            {copied[a.id || a._id] ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                          </button>
-                        )}
-                      </div>
-                      {a.last_password_change && (
-                        <div className="text-[9px] text-slate-500 mt-0.5">
-                          Updated: {new Date(a.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
-                        </div>
-                      )}
+                    <td className="p-3.5 text-slate-400 font-mono text-[11px]">
+                      {a.last_password_change
+                        ? new Date(a.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+                        : 'Set (bcrypt)'}
                     </td>
                     <td className="p-3.5 text-slate-400 font-mono text-[11px]">
                       {a.last_login ? new Date(a.last_login).toLocaleString() : 'Never'}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
-  PieChart, Pie, Cell, Legend 
+  PieChart, Pie, Cell, Legend, CartesianGrid, LabelList 
 } from 'recharts';
 import { BarChart3, TrendingUp, MapPin, Building2, ShieldAlert } from 'lucide-react';
 
@@ -69,11 +69,20 @@ export const AdminAnalytics = () => {
           <h3 className="text-sm font-bold text-white mb-4">Complaints by Category</h3>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={breakdowns.by_category || []} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10 }} angle={-25} textAnchor="end" />
-                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px' }} />
-                <Bar dataKey="value" fill="#a855f7" radius={[6, 6, 0, 0]} />
+              <BarChart data={breakdowns.by_category || []} margin={{ top: 18, right: 10, left: -20, bottom: 20 }}>
+                <defs>
+                  <linearGradient id="catBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#c084fc" />
+                    <stop offset="100%" stopColor="#7e22ce" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10, fill: '#cbd5e1' }} angle={-25} textAnchor="end" />
+                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
+                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} cursor={{ fill: 'rgba(192, 132, 252, 0.08)' }} />
+                <Bar dataKey="value" name="Complaints" fill="url(#catBarGrad)" radius={[8, 8, 0, 0]} animationDuration={700}>
+                  <LabelList dataKey="value" position="top" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -82,22 +91,31 @@ export const AdminAnalytics = () => {
         {/* Priority Distribution */}
         <div className="glass-panel p-6 rounded-3xl border border-slate-800">
           <h3 className="text-sm font-bold text-white mb-4">Priority Breakdown</h3>
-          <div className="h-64 w-full">
+          <div className="h-64 w-full relative">
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-6">
+              <span className="text-2xl font-black text-white font-mono">{summary.total || 0}</span>
+              <span className="text-[10px] uppercase tracking-wider text-slate-400">Cases</span>
+            </div>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={breakdowns.by_priority || []}
                   cx="50%"
-                  cy="50%"
+                  cy="48%"
+                  innerRadius={52}
                   outerRadius={80}
+                  paddingAngle={4}
+                  stroke="#0f172a"
+                  strokeWidth={2}
                   dataKey="value"
                   label
+                  animationDuration={700}
                 >
                   {(breakdowns.by_priority || []).map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px' }} />
+                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -109,11 +127,20 @@ export const AdminAnalytics = () => {
           <h3 className="text-sm font-bold text-white mb-4">Urgency Service-Level-Agreement (SLA) Targets</h3>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={breakdowns.by_urgency || []} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10 }} angle={-20} textAnchor="end" />
-                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px' }} />
-                <Bar dataKey="value" fill="#10b981" radius={[6, 6, 0, 0]} />
+              <BarChart data={breakdowns.by_urgency || []} margin={{ top: 18, right: 10, left: -20, bottom: 20 }}>
+                <defs>
+                  <linearGradient id="urgBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34d399" />
+                    <stop offset="100%" stopColor="#059669" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10, fill: '#cbd5e1' }} angle={-20} textAnchor="end" />
+                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
+                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} cursor={{ fill: 'rgba(16, 185, 129, 0.08)' }} />
+                <Bar dataKey="value" name="Complaints" fill="url(#urgBarGrad)" radius={[8, 8, 0, 0]} animationDuration={700}>
+                  <LabelList dataKey="value" position="top" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

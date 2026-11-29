@@ -196,7 +196,14 @@ export const AdminComplaints = () => {
                       </div>
                     </td>
                     <td className="p-3.5 max-w-xs">
-                      <div className="font-semibold text-white truncate" title={c.title}>{c.title}</div>
+                      <div className="font-semibold text-white truncate flex items-center gap-1.5" title={c.translated_title_en || c.title}>
+                        <span className="truncate">{c.translated_title_en || c.title}</span>
+                        {c.original_language && c.original_language !== 'en' && (
+                          <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-civic-950 text-civic-300 border border-civic-800 shrink-0">
+                            {c.original_language}→EN
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
                         {c.translated_text_en || c.original_text}
                       </div>

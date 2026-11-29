@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { EmergencyMap } from '../../components/maps/EmergencyMap';
@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 
 export const EmergencyCommandCenter = () => {
+  const { id: routeIncidentId } = useParams();
   const [incidents, setIncidents] = useState([]);
   const [selectedIncident, setSelectedIncident] = useState(null);
+  const selectedIdRef = useRef(routeIncidentId || null);
   const [nearestServices, setNearestServices] = useState([]);
   const [actions, setActions] = useState([]);
   const [servicesDirectory, setServicesDirectory] = useState([]);
@@ -28,27 +30,9 @@ export const EmergencyCommandCenter = () => {
   const [resolveModal, setResolveModal] = useState(false);
   const [resolveNotes, setResolveNotes] = useState('');
 
-  const fetchIncidents = async () => {
-    try {
-      const [incRes, dirRes] = await Promise.all([
-        api.get('/admin/emergency'),
-        api.get('/admin/emergency/services')
-      ]);
-      const incList = incRes.data.incidents || [];
-      setIncidents(incList);
-      setServicesDirectory(dirRes.data.services || []);
-
-      if (incList.length > 0 && !selectedIncident) {
-        loadIncidentDetails(incList[0].complaint_id);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const loadIncidentDetails = async (cid) => {
+    if (!cid) return;
+    selectedIdRef.current = cid;
     try {
       const res = await api.get(`/admin/emergency/${cid}`);
       setSelectedIncident(res.data.incident);
@@ -59,11 +43,35 @@ export const EmergencyCommandCenter = () => {
     }
   };
 
+  const fetchIncidents = async () => {
+    try {
+      const [incRes, dirRes] = await Promise.all([
+        api.get('/admin/emergency'),
+        api.get('/admin/emergency/services')
+      ]);
+      const incList = incRes.data.incidents || [];
+      setIncidents(incList);
+      setServicesDirectory(dirRes.data.services || []);
+
+      const targetId = selectedIdRef.current || (incList.length > 0 ? incList[0].complaint_id : null);
+      if (targetId) {
+        await loadIncidentDetails(targetId);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
+    if (routeIncidentId) {
+      selectedIdRef.current = routeIncidentId;
+    }
     fetchIncidents();
     const interval = setInterval(fetchIncidents, 10000); // 10s live poll
     return () => clearInterval(interval);
-  }, []);
+  }, [routeIncidentId]);
 
   const handleOpenConfirm = (svcType, svcObj = null) => {
     setActionType(svcType);
@@ -232,11 +240,11 @@ export const EmergencyCommandCenter = () => {
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-bold text-white">{selectedIncident.title}</h3>
-                  <div className="mt-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200">
-                    <div><b>Citizen Raw Text:</b> {selectedIncident.original_text}</div>
-                    {selectedIncident.translated_text_en && selectedIncident.original_language !== 'en' && (
-                      <div className="mt-1 text-civic-300"><b>AI Translation:</b> {selectedIncident.translated_text_en}</div>
+                  <h3 className="text-lg font-bold text-white">{selectedIncident.translated_title_en || selectedIncident.title}</h3>
+                  <div className="mt-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 space-y-1">
+                    <div><b className="text-civic-400">English Translation ({selectedIncident.translation_source || 'DIRECT'}):</b> {selectedIncident.translated_text_en || selectedIncident.original_text}</div>
+                    {selectedIncident.original_language && selectedIncident.original_language !== 'en' && (
+                      <div className="text-slate-400"><b>Citizen Original ({selectedIncident.original_language.toUpperCase()}):</b> {selectedIncident.original_text}</div>
                     )}
                   </div>
                 </div>

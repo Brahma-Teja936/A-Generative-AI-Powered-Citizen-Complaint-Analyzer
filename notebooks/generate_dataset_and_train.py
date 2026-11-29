@@ -22,7 +22,7 @@ Outputs:
 """
 
 import os
-import re
+import sys
 import json
 import random
 import numpy as np
@@ -33,6 +33,9 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support, confusion_matrix
 from xgboost import XGBClassifier
 import joblib
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from backend.app.ml.preprocessor import preprocess_text
 
 # Ensure reproducible generation
 random.seed(42)
@@ -192,47 +195,41 @@ def generate_dataset(target_count=5200):
     df = df[["complaint", "department", "category", "subcategory", "severity", "priority", "urgency"]]
     return df
 
-def clean_text(text):
-    text = str(text).lower()
-    text = re.sub(r'[\r\n\t]+', ' ', text)
-    text = re.sub(r'\s+', ' ', text)
-    return text.strip()
-
 def train_and_export_models():
     os.makedirs("dataset/training", exist_ok=True)
     os.makedirs("models", exist_ok=True)
-    
+
     dataset_csv = "dataset/training/civic_complaints.csv"
-    print(f"Generating synthetic dataset with 5,200+ samples...")
+    print("Generating synthetic dataset with 5,200 samples...")
     df = generate_dataset(5200)
     df.to_csv(dataset_csv, index=False, encoding='utf-8')
     print(f"Saved dataset to {dataset_csv} (Rows: {len(df)})")
-    
-    # Text Preprocessing
+
+    # Shared Preprocessing (matches inference preprocess_text exactly)
     print("Preprocessing complaints...")
-    df['clean_complaint'] = df['complaint'].apply(clean_text)
-    
-    # TF-IDF Vectorization
-    print("Fitting TF-IDF Vectorizer...")
+    df['clean_complaint'] = df['complaint'].apply(preprocess_text)
+
+    # Split BEFORE fitting TF-IDF to prevent train/test data leakage
+    train_idx, test_idx = train_test_split(
+        df.index, test_size=0.2, random_state=42, stratify=df["department"]
+    )
+
+    print("Fitting TF-IDF Vectorizer on training split only...")
     tfidf = TfidfVectorizer(max_features=5000, ngram_range=(1, 2), sublinear_tf=True)
-    X = tfidf.fit_transform(df['clean_complaint'])
-    joblib.dump(tfidf, "models/tfidf_vectorizer.pkl")
-    print("Saved models/tfidf_vectorizer.pkl")
-    
+    X_train_tfidf = tfidf.fit_transform(df.loc[train_idx, 'clean_complaint'])
+    X_test_tfidf = tfidf.transform(df.loc[test_idx, 'clean_complaint'])
+
     targets = ["department", "category", "subcategory", "severity", "priority", "urgency"]
     label_encoders = {}
     metrics = {}
-    
+
     for target in targets:
         print(f"\n--- Training XGBoost Classifier for Target: [{target}] ---")
         le = LabelEncoder()
-        y = le.fit_transform(df[target])
+        y_train = le.fit_transform(df.loc[train_idx, target])
+        y_test = le.transform(df.loc[test_idx, target])
         label_encoders[target] = le
-        
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42, stratify=y
-        )
-        
+
         clf = XGBClassifier(
             n_estimators=100,
             max_depth=6,
@@ -241,16 +238,16 @@ def train_and_export_models():
             random_state=42,
             n_jobs=-1
         )
-        clf.fit(X_train, y_train)
-        
-        # Evaluation
-        y_pred = clf.predict(X_test)
+        clf.fit(X_train_tfidf, y_train)
+
+        # Evaluation on held-out test split
+        y_pred = clf.predict(X_test_tfidf)
         acc = float(accuracy_score(y_test, y_pred))
         precision, recall, f1, _ = precision_recall_fscore_support(
             y_test, y_pred, average='weighted', zero_division=0
         )
         conf_mat = confusion_matrix(y_test, y_pred).tolist()
-        
+
         metrics[target] = {
             "accuracy": round(acc, 4),
             "precision": round(float(precision), 4),
@@ -260,11 +257,16 @@ def train_and_export_models():
             "confusion_matrix": conf_mat
         }
         print(f"[{target}] Accuracy: {acc*100:.2f}%, F1-Score: {f1:.4f}")
-        
+
         model_filename = f"models/{target}_model.pkl"
         joblib.dump(clf, model_filename)
         print(f"Saved {model_filename}")
-        
+
+    # Refit final production vectorizer on full dataset only after evaluation metrics are locked?
+    # Keep training-fit vectorizer aligned with the trained XGBoost feature space!
+    joblib.dump(tfidf, "models/tfidf_vectorizer.pkl")
+    print("Saved models/tfidf_vectorizer.pkl")
+
     # Save label encoders and evaluation metrics
     joblib.dump(label_encoders, "models/label_encoders.pkl")
     with open("models/model_metrics.json", "w", encoding="utf-8") as f:

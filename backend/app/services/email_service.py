@@ -37,18 +37,25 @@ class EmailService:
                 insert_res = db.email_logs.insert_one(idempotency_log)
                 log_id = insert_res.inserted_id
             except DuplicateKeyError:
-                # Key already exists! This email has already been initiated or sent.
+                # Key already exists! Allow retry only if previous attempt FAILED.
                 existing = db.email_logs.find_one({
                     "complaint_id": complaint_id,
                     "email_type": email_type,
                     "event_id": event_id
                 })
-                print(f"[CivicAI Email Idempotency] Duplicate email prevented: {complaint_id} / {email_type} / {event_id}")
-                return {
-                    "status": "DUPLICATE_PREVENTED",
-                    "message": "Email already dispatched or logged for this event.",
-                    "log": str(existing.get("_id")) if existing else None
-                }
+                if existing and existing.get("status") == "FAILED":
+                    log_id = existing.get("_id")
+                    db.email_logs.update_one(
+                        {"_id": log_id},
+                        {"$set": {"status": "PENDING", "error": None}, "$inc": {"retry_count": 1}}
+                    )
+                else:
+                    print(f"[CivicAI Email Idempotency] Duplicate email prevented: {complaint_id} / {email_type} / {event_id}")
+                    return {
+                        "status": "DUPLICATE_PREVENTED",
+                        "message": "Email already dispatched or logged for this event.",
+                        "log": str(existing.get("_id")) if existing else None
+                    }
             except Exception as e:
                 print(f"[CivicAI Email Log Error] {e}")
                 log_id = None
@@ -150,21 +157,37 @@ class EmailService:
     @classmethod
     def send_department_notification(cls, complaint: dict, dept_email: str):
         cid = complaint.get("complaint_id")
+        orig_lang = (complaint.get("original_language") or "en").upper()
+        title_en = complaint.get("translated_title_en") or complaint.get("title") or ""
+        text_en = complaint.get("translated_text_en") or complaint.get("original_text") or ""
+        orig_text = complaint.get("original_text") or ""
+        address = (complaint.get("location") or {}).get("address") or "GPS coordinates logged"
+
         subject = f"New Assigned Complaint - {cid}"
+        original_section = (
+            f"\nOriginal Text ({orig_lang}):\n{orig_text}\n"
+            if orig_lang != "EN" or (orig_text and orig_text != text_en)
+            else ""
+        )
         body = (
             f"To Department Operations,\n\n"
             f"A complaint has been assigned to your department.\n"
             f"Complaint ID: {cid}\n"
-            f"Title: {complaint.get('title')}\n"
+            f"Title (English): {title_en}\n"
+            f"Complaint Details (English): {text_en}\n"
+            f"{original_section}"
+            f"Location: {address}\n"
             f"Severity: {complaint.get('severity')}\n"
             f"Priority: {complaint.get('priority')}\n"
             f"Urgency: {complaint.get('urgency')}\n\n"
             f"Please log in to your department dashboard to accept and process."
         )
+        assigned_at = complaint.get("assigned_at")
+        assigned_suffix = assigned_at.isoformat() if isinstance(assigned_at, datetime.datetime) else str(assigned_at or "")
         return cls.send_idempotent_email(
             complaint_id=cid,
             email_type="DEPARTMENT_NOTIFICATION",
-            event_id=f"assigned_{complaint.get('assigned_department_id')}",
+            event_id=f"assigned_{complaint.get('assigned_department_id')}_{assigned_suffix}",
             recipient=dept_email,
             subject=subject,
             body_text=body

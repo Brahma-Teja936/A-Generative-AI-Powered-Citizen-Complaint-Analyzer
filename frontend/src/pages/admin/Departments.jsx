@@ -8,19 +8,13 @@ export const AdminDepartments = () => {
   const { role } = useAuth();
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showPasswords, setShowPasswords] = useState({});
-  const [copied, setCopied] = useState({});
+  const [tempCreds, setTempCreds] = useState(null);
+  const [copied, setCopied] = useState(false);
 
-  const toggleShowPassword = (id) => {
-    setShowPasswords(prev => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const copyToClipboard = (text, id) => {
+  const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
-    setCopied(prev => ({ ...prev, [id]: true }));
-    setTimeout(() => {
-      setCopied(prev => ({ ...prev, [id]: false }));
-    }, 2000);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   // Create Modal
@@ -57,13 +51,14 @@ export const AdminDepartments = () => {
     e.preventDefault();
     setCreating(true);
     try {
-      await api.post('/admin/departments', {
+      const res = await api.post('/admin/departments', {
         department_name: name,
         department_email: email,
         username,
         password,
         description
       });
+      setTempCreds({ label: `Created ${username}`, password: res.data?.temporary_password || password });
       setCreateModal(false);
       setName('');
       setEmail('');
@@ -71,7 +66,6 @@ export const AdminDepartments = () => {
       setPassword('');
       setDescription('');
       fetchDepts();
-      alert('Department registered successfully.');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to create department');
     } finally {
@@ -92,20 +86,47 @@ export const AdminDepartments = () => {
   const handleResetPw = async (e) => {
     e.preventDefault();
     if (!targetDept || !newPassword) return;
+    if (newPassword.length < 6) {
+      alert('Password must be at least 6 characters long.');
+      return;
+    }
     try {
-      await api.post(`/admin/departments/${targetDept.id || targetDept._id}/reset-password`, {
+      const res = await api.post(`/admin/departments/${targetDept.id || targetDept._id}/reset-password`, {
         password: newPassword
       });
+      setTempCreds({ label: `Reset password for ${targetDept.username}`, password: res.data?.temporary_password || newPassword });
       setPwModal(false);
       setNewPassword('');
-      alert('Department password reset successfully.');
+      fetchDepts();
     } catch (err) {
-      alert('Failed to reset password');
+      alert(err.response?.data?.error || 'Failed to reset password');
     }
   };
 
   return (
     <div className="space-y-6">
+      {tempCreds && (
+        <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-700/70 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-200">
+          <div>
+            <span className="font-bold">{tempCreds.label}.</span>{' '}
+            One-time temporary password (not stored in plaintext):{' '}
+            <code className="px-2 py-0.5 rounded bg-slate-950 text-emerald-300 font-mono">{tempCreds.password}</code>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => copyToClipboard(tempCreds.password)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-800/60 hover:bg-emerald-700 text-white inline-flex items-center space-x-1"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+            <button type="button" onClick={() => setTempCreds(null)} className="text-slate-400 hover:text-white px-2">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-extrabold text-white">Department Operations Management</h2>
@@ -139,7 +160,7 @@ export const AdminDepartments = () => {
                   <th className="p-3.5">Active Workload</th>
                   <th className="p-3.5">Resolved</th>
                   <th className="p-3.5">Status</th>
-                  {role === 'SUPER_ADMIN' && <th className="p-3.5">Department Password</th>}
+                  {role === 'SUPER_ADMIN' && <th className="p-3.5">Password Updated</th>}
                   <th className="p-3.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -165,35 +186,10 @@ export const AdminDepartments = () => {
                       </span>
                     </td>
                     {role === 'SUPER_ADMIN' && (
-                      <td className="p-3.5">
-                        <div className="flex items-center space-x-1.5 font-mono">
-                          <span className="text-slate-200 bg-slate-950 px-2 py-1 rounded border border-slate-800 text-[11px] min-w-[90px] inline-block text-center">
-                            {showPasswords[d.id || d._id] ? (d.latest_password_plain || 'Not recorded') : '••••••••'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleShowPassword(d.id || d._id)}
-                            className="p-1 rounded text-slate-400 hover:text-white"
-                            title={showPasswords[d.id || d._id] ? "Hide password" : "Show password"}
-                          >
-                            {showPasswords[d.id || d._id] ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                          {d.latest_password_plain && (
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(d.latest_password_plain, d.id || d._id)}
-                              className="p-1 rounded text-slate-400 hover:text-emerald-400"
-                              title="Copy password"
-                            >
-                              {copied[d.id || d._id] ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                            </button>
-                          )}
-                        </div>
-                        {d.last_password_change && (
-                          <div className="text-[9px] text-slate-500 mt-0.5">
-                            Updated: {new Date(d.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
-                          </div>
-                        )}
+                      <td className="p-3.5 text-slate-400 font-mono text-[11px]">
+                        {d.last_password_change
+                          ? new Date(d.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+                          : 'Set (bcrypt)'}
                       </td>
                     )}
                     <td className="p-3.5 text-right space-x-2 whitespace-nowrap">

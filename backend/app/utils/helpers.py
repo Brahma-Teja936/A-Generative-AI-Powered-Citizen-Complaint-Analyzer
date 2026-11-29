@@ -47,6 +47,9 @@ def save_uploaded_file(file_storage, subfolder: str = "complaints") -> str:
 
     # Sanitize filename
     orig_name = werkzeug.utils.secure_filename(file_storage.filename)
+    ext = file_storage.filename.rsplit('.', 1)[1].lower()
+    if not orig_name or '.' not in orig_name:
+        orig_name = f"upload.{ext}"
     timestamp = int(datetime.datetime.now().timestamp() * 1000)
     safe_name = f"{timestamp}_{orig_name}"
 
@@ -57,6 +60,21 @@ def save_uploaded_file(file_storage, subfolder: str = "complaints") -> str:
 
     # Return web-accessible relative path
     return f"uploads/{subfolder}/{safe_name}"
+
+def parse_pagination(args, default_page: int = 1, default_size: int = 20, max_size: int = 100) -> tuple:
+    """Safely parse and clamp page and page_size query parameters."""
+    try:
+        page = int(args.get("page", default_page))
+    except (TypeError, ValueError):
+        page = default_page
+    try:
+        page_size = int(args.get("page_size", default_size))
+    except (TypeError, ValueError):
+        page_size = default_size
+
+    page = max(1, page)
+    page_size = max(1, min(page_size, max_size))
+    return page, page_size
 
 def calculate_haversine_distance_km(lat1, lon1, lat2, lon2) -> float:
     """Calculate distance in kilometers between two GPS coordinates."""

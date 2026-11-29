@@ -38,6 +38,7 @@ import { AdminManagement } from './pages/admin/Admins';
 import { AdminUsers } from './pages/admin/Users';
 import { AdminAnalytics } from './pages/admin/Analytics';
 import { AdminAuditLogs } from './pages/admin/AuditLogs';
+import { DepartmentInsights } from './pages/admin/DepartmentInsights';
 import { AdminProfile } from './pages/admin/Profile';
 
 // Route Guards
@@ -132,9 +133,17 @@ export default function App() {
             <Route path="emergency" element={<EmergencyCommandCenter />} />
             <Route path="emergency/:id" element={<EmergencyCommandCenter />} />
             <Route path="departments" element={<AdminDepartments />} />
-            <Route path="admins" element={<AdminManagement />} />
+            <Route
+              path="admins"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                  <AdminManagement />
+                </ProtectedRoute>
+              }
+            />
             <Route path="users" element={<AdminUsers />} />
             <Route path="analytics" element={<AdminAnalytics />} />
+            <Route path="department-insights" element={<DepartmentInsights />} />
             <Route path="audit-logs" element={<AdminAuditLogs />} />
             <Route path="profile" element={<AdminProfile />} />
           </Route>

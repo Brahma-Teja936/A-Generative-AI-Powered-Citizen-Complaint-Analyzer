@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SeverityBadge, PriorityBadge, UrgencyBadge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { 
@@ -15,8 +15,7 @@ export const AIAnalysisReport = ({
   const ai = complaint?.ai_prediction || {};
   const decision = complaint?.final_admin_decision;
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({
+  const buildInitialForm = () => ({
     accepted_ai: !decision || decision.accepted_ai !== false,
     department: decision?.department || ai?.primary_department || complaint?.department || '',
     secondary_department: decision?.secondary_department || ai?.secondary_department || '',
@@ -31,7 +30,15 @@ export const AIAnalysisReport = ({
     admin_notes: decision?.admin_notes || '',
     override_reason: decision?.override_reason || ''
   });
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [formData, setFormData] = useState(buildInitialForm);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setFormData(buildInitialForm());
+    setIsEditing(false);
+  }, [complaint?.complaint_id, complaint?.updated_at]);
 
   const handleAcceptAI = async () => {
     setSaving(true);

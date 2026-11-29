@@ -1,4 +1,5 @@
 import os
+import secrets
 from datetime import timedelta
 from dotenv import load_dotenv
 
@@ -9,7 +10,7 @@ load_dotenv()
 
 class Config:
     # Flask settings
-    SECRET_KEY = os.getenv("SECRET_KEY", "civicai-super-secret-system-key-change-in-production-2026")
+    SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     FLASK_ENV = os.getenv("FLASK_ENV", "development")
     DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
     PORT = int(os.getenv("PORT", 5000))
@@ -19,7 +20,7 @@ class Config:
     MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "civicai_db")
 
     # JWT Settings
-    JWT_SECRET = os.getenv("JWT_SECRET", "civicai-jwt-super-secure-token-secret-key-38492048293")
+    JWT_SECRET = os.getenv("JWT_SECRET") or secrets.token_hex(32)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES_HOURS", 24)))
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=int(os.getenv("JWT_REFRESH_TOKEN_EXPIRES_DAYS", 7)))
 
@@ -35,12 +36,13 @@ class Config:
     SMTP_FROM = os.getenv("SMTP_FROM", "CivicAI Notification Center <notifications@civicai.gov>")
     SMTP_TLS = os.getenv("SMTP_TLS", "True").lower() in ("true", "1", "yes")
 
-    # Initial Super Admin credentials (used during secure auto-initialization)
+    # Initial Super Admin credentials (configured via environment variables)
     INITIAL_SUPER_ADMIN_EMAIL = os.getenv("INITIAL_SUPER_ADMIN_EMAIL", "superadmin@civicai.gov")
     INITIAL_SUPER_ADMIN_USERNAME = os.getenv("INITIAL_SUPER_ADMIN_USERNAME", "superadmin")
-    INITIAL_SUPER_ADMIN_PASSWORD = os.getenv("INITIAL_SUPER_ADMIN_PASSWORD", "SuperAdminCivicAI@2026!")
+    INITIAL_SUPER_ADMIN_PASSWORD = os.getenv("INITIAL_SUPER_ADMIN_PASSWORD", "")
     INITIAL_SUPER_ADMIN_NAME = os.getenv("INITIAL_SUPER_ADMIN_NAME", "CivicAI System Administrator")
-    INITIAL_SUPER_ADMIN_PHONE = os.getenv("INITIAL_SUPER_ADMIN_PHONE", "+919876543210")
+    INITIAL_SUPER_ADMIN_PHONE = os.getenv("INITIAL_SUPER_ADMIN_PHONE", "")
+    INITIAL_DEPARTMENT_PASSWORD = os.getenv("INITIAL_DEPARTMENT_PASSWORD", "")
 
     # Uploads & Storage
     BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

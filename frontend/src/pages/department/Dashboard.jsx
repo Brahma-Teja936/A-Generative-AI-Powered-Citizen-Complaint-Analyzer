@@ -103,7 +103,17 @@ export const DepartmentDashboard = () => {
                     <SeverityBadge severity={c.severity} />
                     <UrgencyBadge urgency={c.urgency} />
                   </div>
-                  <h4 className="text-sm font-semibold text-white">{c.title}</h4>
+                  <h4 className="text-sm font-semibold text-white flex items-center gap-2">
+                    <span>{c.translated_title_en || c.title}</span>
+                    {c.original_language && c.original_language !== 'en' && (
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                        {c.original_language}→EN
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-xs text-slate-300 line-clamp-1 max-w-2xl">
+                    {c.translated_text_en || c.original_text}
+                  </p>
                   <div className="text-[11px] text-slate-400">
                     Location: {c.location?.address || 'GPS Logged'} | Subcategory: {c.subcategory}
                   </div>

@@ -5,7 +5,7 @@ import { StatusBadge, SeverityBadge, PriorityBadge, UrgencyBadge } from '../../c
 import { Button } from '../../components/ui/Button';
 import { AIAnalysisReport } from '../../components/complaints/AIAnalysisReport';
 import { 
-  Building2, MapPin, Calendar, Clock, UserCheck, 
+  Building2, MapPin, Calendar, Clock, UserCheck, Languages,
   ArrowLeft, CheckCircle2, AlertOctagon, Send, Image as ImageIcon, Trash2 
 } from 'lucide-react';
 
@@ -15,6 +15,7 @@ export const AdminComplaintDetail = () => {
   const [complaint, setComplaint] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [translating, setTranslating] = useState(false);
 
   // Department Assignment State
   const [selectedDeptId, setSelectedDeptId] = useState('');
@@ -104,6 +105,18 @@ export const AdminComplaintDetail = () => {
     }
   };
 
+  const handleTranslate = async () => {
+    setTranslating(true);
+    try {
+      const res = await api.post(`/admin/complaints/${id}/translate`);
+      setComplaint(res.data);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to translate complaint.');
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   if (loading) {
     return <div className="text-center py-20 text-slate-400 text-xs">Loading complaint intelligence...</div>;
   }
@@ -165,16 +178,42 @@ export const AdminComplaintDetail = () => {
         </div>
 
         <div>
-          <h2 className="text-xl font-bold text-white">{complaint.title}</h2>
-          <div className="mt-3 p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-200 leading-relaxed space-y-2">
-            <div>
-              <span className="font-semibold text-slate-400">Citizen Raw Complaint: </span>
-              {complaint.original_text}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold text-white">
+              {complaint.translated_title_en || complaint.title}
+            </h2>
+            <div className="flex items-center space-x-2">
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                Lang: {(complaint.original_language || 'en').toUpperCase()}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={translating}
+                onClick={handleTranslate}
+              >
+                <Languages className="w-3.5 h-3.5 mr-1.5 text-civic-400" />
+                <span>Translate to English</span>
+              </Button>
             </div>
-            {complaint.translated_text_en && complaint.original_language !== 'en' && (
-              <div className="pt-2 border-t border-slate-800 text-slate-300">
-                <span className="font-semibold text-civic-400">English Translation ({complaint.translation_source}): </span>
-                {complaint.translated_text_en}
+          </div>
+
+          {complaint.translated_title_en && complaint.translated_title_en !== complaint.title && (
+            <div className="text-xs text-slate-400 mt-1">
+              Original Title: {complaint.title}
+            </div>
+          )}
+
+          <div className="mt-3 p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-200 leading-relaxed space-y-2.5">
+            <div>
+              <span className="font-semibold text-civic-400">English Translation ({complaint.translation_source || 'DIRECT'}): </span>
+              <span className="text-white">{complaint.translated_text_en || complaint.original_text}</span>
+            </div>
+            {(complaint.original_language !== 'en' || (complaint.translated_text_en && complaint.translated_text_en !== complaint.original_text)) && (
+              <div className="pt-2 border-t border-slate-800 text-slate-400">
+                <span className="font-semibold text-slate-400">Original Citizen Text ({(complaint.original_language || 'unknown').toUpperCase()}): </span>
+                {complaint.original_text}
               </div>
             )}
           </div>
@@ -211,6 +250,52 @@ export const AdminComplaintDetail = () => {
             <div className="text-[10px] text-slate-500 mt-0.5">Method: {complaint.input_method || 'TEXT'}</div>
           </div>
         </div>
+
+        {/* Citizen Attachments */}
+        {complaint.attachments && complaint.attachments.length > 0 && (
+          <div>
+            <div className="text-xs font-semibold text-slate-400 mb-2 flex items-center space-x-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-civic-400" />
+              <span>Citizen Evidence Attachments ({complaint.attachments.length})</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {complaint.attachments.map((att, idx) => (
+                <a
+                  key={idx}
+                  href={`/${att}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-civic-400 border border-slate-800 inline-flex items-center space-x-1"
+                >
+                  <span>Attachment #{idx + 1}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Resolution Summary & Evidence */}
+        {(complaint.status === 'RESOLVED' || complaint.status === 'CLOSED') && (
+          <div className="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/20 space-y-2 text-xs">
+            <div className="font-bold text-emerald-400 uppercase tracking-wider">Official Resolution</div>
+            <p className="text-slate-200">{complaint.resolution_description || 'Resolved.'}</p>
+            {complaint.resolution_evidence && complaint.resolution_evidence.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {complaint.resolution_evidence.map((ev, idx) => (
+                  <a
+                    key={idx}
+                    href={`/${ev}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 border border-emerald-800/60"
+                  >
+                    Resolution Evidence #{idx + 1}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Embedded AI Analysis Report with Review/Override Controls */}

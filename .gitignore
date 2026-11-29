@@ -6,6 +6,7 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 build/
 develop-eggs/
@@ -37,15 +38,27 @@ frontend/build/
 .env
 .env.*
 !.env.example
+!backend/.env.example
 *.env
 *.pem
 *.key
 *.cert
 *.crt
 
+# Logs, Coverage & Local DBs
+logs/
+*.log
+.coverage
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+
 # Uploads & Storage
 uploads/*
 !uploads/.gitkeep
+backend/uploads/*
+!backend/uploads/.gitkeep
 
 # IDEs
 .idea/

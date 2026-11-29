@@ -5,7 +5,7 @@ from backend.app.extensions import Database, serialize_doc
 from backend.app.middleware.auth import roles_required
 from backend.app.services.complaint_service import ComplaintService
 from backend.app.services.notification_service import NotificationService
-from backend.app.utils.helpers import save_uploaded_file
+from backend.app.utils.helpers import save_uploaded_file, parse_pagination
 
 department_bp = Blueprint("department", __name__)
 
@@ -20,6 +20,8 @@ def get_dashboard():
     dept = getattr(g, "current_user", {})
     dept_id = str(dept.get("id"))
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
 
     base = {
         "assigned_department_id": dept_id,
@@ -34,8 +36,11 @@ def get_dashboard():
     resolved = db.complaints.count_documents({**base, "status": {"$in": ["RESOLVED", "CLOSED"]}})
     critical = db.complaints.count_documents({**base, "severity": "CRITICAL", "status": {"$nin": ["RESOLVED", "CLOSED"]}})
 
-    # Recent complaints
-    recent = list(db.complaints.find(base).sort("created_at", -1).limit(5))
+    # Recent complaints (ensure English translation is populated)
+    recent = [
+        ComplaintService.ensure_english_translation(c, db=db)
+        for c in db.complaints.find(base).sort("created_at", -1).limit(5)
+    ]
 
     return jsonify({
         "stats": {
@@ -56,8 +61,7 @@ def list_assigned_complaints():
     dept = getattr(g, "current_user", {})
     dept_id = str(dept.get("id"))
 
-    page = int(request.args.get("page", 1))
-    page_size = int(request.args.get("page_size", 20))
+    page, page_size = parse_pagination(request.args, default_page=1, default_size=20)
     status = request.args.get("status")
     severity = request.args.get("severity")
     priority = request.args.get("priority")
@@ -91,7 +95,7 @@ def get_complaint_detail(complaint_id):
 
     # Get work progress history
     db = Database.get_db()
-    progress_history = list(db.complaint_progress.find({"complaint_id": complaint_id}).sort("created_at", -1))
+    progress_history = list(db.complaint_progress.find({"complaint_id": complaint_id}).sort("created_at", -1)) if db is not None else []
 
     return jsonify({
         "complaint": complaint,
@@ -104,6 +108,8 @@ def accept_complaint(complaint_id):
     dept = getattr(g, "current_user", {})
     dept_id = str(dept.get("id"))
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
 
     complaint = db.complaints.find_one({
         "complaint_id": complaint_id,
@@ -146,6 +152,8 @@ def add_progress(complaint_id):
     dept = getattr(g, "current_user", {})
     dept_id = str(dept.get("id"))
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
 
     complaint = db.complaints.find_one({
         "complaint_id": complaint_id,
@@ -155,21 +163,24 @@ def add_progress(complaint_id):
     if not complaint:
         return jsonify({"error": "Complaint not assigned to your department"}), 403
 
-    description = request.form.get("description", "")
-    new_status = request.form.get("status", "IN_PROGRESS")
+    description = request.form.get("description", "").strip()
+    new_status = request.form.get("status", "IN_PROGRESS").strip().upper()
     est_completion = request.form.get("estimated_completion")
 
-    # Handle file uploads if any
-    evidence_files = []
-    if "evidence" in request.files:
-        files = request.files.getlist("evidence")
-        for f in files:
-            if f and f.filename:
-                path = save_uploaded_file(f, subfolder="department_evidence")
-                if path:
-                    evidence_files.append(path)
+    allowed_statuses = {"ACCEPTED", "IN_PROGRESS", "ON_HOLD"}
+    if new_status not in allowed_statuses:
+        return jsonify({"error": f"Invalid progress status. Allowed: {', '.join(sorted(allowed_statuses))}"}), 400
 
     try:
+        evidence_files = []
+        if "evidence" in request.files:
+            files = request.files.getlist("evidence")
+            for f in files:
+                if f and f.filename:
+                    path = save_uploaded_file(f, subfolder="department_evidence")
+                    if path:
+                        evidence_files.append(path)
+
         entry = ComplaintService.add_progress(
             complaint_id=complaint_id,
             dept_id=dept_id,
@@ -188,6 +199,8 @@ def resolve_complaint(complaint_id):
     dept = getattr(g, "current_user", {})
     dept_id = str(dept.get("id"))
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
 
     complaint = db.complaints.find_one({
         "complaint_id": complaint_id,
@@ -198,16 +211,17 @@ def resolve_complaint(complaint_id):
         return jsonify({"error": "Complaint not assigned to your department"}), 403
 
     desc = request.form.get("resolution_description", "")
-    evidence_files = []
-    if "evidence" in request.files:
-        files = request.files.getlist("evidence")
-        for f in files:
-            if f and f.filename:
-                path = save_uploaded_file(f, subfolder="resolutions")
-                if path:
-                    evidence_files.append(path)
 
     try:
+        evidence_files = []
+        if "evidence" in request.files:
+            files = request.files.getlist("evidence")
+            for f in files:
+                if f and f.filename:
+                    path = save_uploaded_file(f, subfolder="resolutions")
+                    if path:
+                        evidence_files.append(path)
+
         resolved = ComplaintService.resolve_complaint(
             complaint_id=complaint_id,
             resolver_id=dept_id,

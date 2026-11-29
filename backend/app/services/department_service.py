@@ -1,7 +1,15 @@
 import datetime
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 from backend.app.extensions import Database, hash_password, serialize_doc
 from backend.app.utils.audit import log_audit
+
+def _sanitize_dept(doc: dict) -> dict:
+    safe = serialize_doc(doc)
+    if isinstance(safe, dict):
+        safe.pop("password_hash", None)
+        safe.pop("latest_password_plain", None)
+    return safe
 
 class DepartmentService:
     @staticmethod
@@ -13,7 +21,6 @@ class DepartmentService:
         query = {"active": True} if only_active else {}
         departments = list(db.departments.find(query).sort("department_name", 1))
 
-        # Calculate current live workload for each department
         for dept in departments:
             dept_id_str = str(dept["_id"])
             active_count = db.complaints.count_documents({
@@ -31,11 +38,7 @@ class DepartmentService:
             dept["active_workload"] = active_count
             dept["resolved_count"] = resolved_count
 
-            # If not SuperAdmin, strictly hide the plain password
-            if not is_super_admin:
-                dept.pop("latest_password_plain", None)
-
-        return serialize_doc(departments)
+        return [_sanitize_dept(d) for d in departments]
 
     @staticmethod
     def get_department_by_id(dept_id: str):
@@ -44,7 +47,7 @@ class DepartmentService:
             return None
         obj_id = ObjectId(dept_id) if ObjectId.is_valid(dept_id) else dept_id
         dept = db.departments.find_one({"_id": obj_id})
-        return serialize_doc(dept)
+        return _sanitize_dept(dept)
 
     @staticmethod
     def get_department_email(dept_id: str) -> str:
@@ -67,37 +70,54 @@ class DepartmentService:
         if db is None:
             raise RuntimeError("Database unavailable")
 
-        # Check uniqueness
-        if db.departments.find_one({"$or": [{"department_name": name}, {"department_email": email}, {"username": username}]}):
+        clean_name = (name or "").strip()
+        clean_email = (email or "").strip().lower()
+        clean_username = (username or "").strip().lower()
+        if not clean_name or not clean_email or not clean_username or not password:
+            raise ValueError("Department name, email, username, and password are required.")
+        if len(password) < 6:
+            raise ValueError("Password must be at least 6 characters long.")
+
+        # Check uniqueness after normalization
+        if db.departments.find_one({"$or": [
+            {"department_name": clean_name},
+            {"department_email": clean_email},
+            {"username": clean_username}
+        ]}):
             raise ValueError("Department with this name, email, or username already exists.")
 
         now = datetime.datetime.now(datetime.timezone.utc)
         new_dept = {
-            "department_name": name.strip(),
-            "department_email": email.strip().lower(),
-            "username": username.strip().lower(),
+            "department_name": clean_name,
+            "department_email": clean_email,
+            "username": clean_username,
             "password_hash": hash_password(password),
-            "latest_password_plain": password,
             "last_password_change": now,
             "password_updated_by": f"ADMIN:{admin_id}" if admin_id else "SYSTEM",
             "role": "DEPARTMENT",
-            "description": description.strip(),
+            "description": (description or "").strip(),
             "active": True,
             "created_at": now,
             "updated_at": now
         }
 
-        res = db.departments.insert_one(new_dept)
+        try:
+            res = db.departments.insert_one(new_dept)
+        except DuplicateKeyError:
+            raise ValueError("Department with this name, email, or username already exists.")
+
         new_dept["_id"] = res.inserted_id
 
         log_audit(
             action="DEPARTMENT_CREATED",
             admin_id=admin_id,
             target_id=str(res.inserted_id),
-            new_value={"name": name, "email": email, "username": username}
+            new_value={"name": clean_name, "email": clean_email, "username": clean_username}
         )
 
-        return serialize_doc(new_dept)
+        safe = _sanitize_dept(new_dept)
+        safe["temporary_password"] = password
+        return safe
 
     @staticmethod
     def update_department(dept_id: str, updates: dict, admin_id: str = None):
@@ -112,9 +132,20 @@ class DepartmentService:
 
         allowed_fields = ["department_name", "department_email", "username", "description", "active"]
         clean_updates = {k: v for k, v in updates.items() if k in allowed_fields}
+        if "department_name" in clean_updates and isinstance(clean_updates["department_name"], str):
+            clean_updates["department_name"] = clean_updates["department_name"].strip()
+        if "department_email" in clean_updates and isinstance(clean_updates["department_email"], str):
+            clean_updates["department_email"] = clean_updates["department_email"].strip().lower()
+        if "username" in clean_updates and isinstance(clean_updates["username"], str):
+            clean_updates["username"] = clean_updates["username"].strip().lower()
+        if "description" in clean_updates and isinstance(clean_updates["description"], str):
+            clean_updates["description"] = clean_updates["description"].strip()
         clean_updates["updated_at"] = datetime.datetime.now(datetime.timezone.utc)
 
-        db.departments.update_one({"_id": obj_id}, {"$set": clean_updates})
+        try:
+            db.departments.update_one({"_id": obj_id}, {"$set": clean_updates})
+        except DuplicateKeyError:
+            raise ValueError("Department with this name, email, or username already exists.")
 
         log_audit(
             action="DEPARTMENT_UPDATED",
@@ -125,7 +156,7 @@ class DepartmentService:
         )
 
         updated = db.departments.find_one({"_id": obj_id})
-        return serialize_doc(updated)
+        return _sanitize_dept(updated)
 
     @staticmethod
     def reset_password(dept_id: str, new_password: str, admin_id: str = None):
@@ -135,16 +166,20 @@ class DepartmentService:
 
         obj_id = ObjectId(dept_id) if ObjectId.is_valid(dept_id) else dept_id
         now = datetime.datetime.now(datetime.timezone.utc)
-        db.departments.update_one(
+        res = db.departments.update_one(
             {"_id": obj_id},
-            {"$set": {
-                "password_hash": hash_password(new_password),
-                "latest_password_plain": new_password,
-                "last_password_change": now,
-                "password_updated_by": f"ADMIN:{admin_id}" if admin_id else "SUPER_ADMIN",
-                "updated_at": now
-            }}
+            {
+                "$set": {
+                    "password_hash": hash_password(new_password),
+                    "last_password_change": now,
+                    "password_updated_by": f"ADMIN:{admin_id}" if admin_id else "SUPER_ADMIN",
+                    "updated_at": now
+                },
+                "$unset": {"latest_password_plain": ""}
+            }
         )
+        if res.matched_count == 0:
+            raise ValueError("Department not found")
 
         log_audit(
             action="DEPARTMENT_PASSWORD_RESET",

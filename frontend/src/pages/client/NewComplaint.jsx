@@ -155,6 +155,7 @@ export const NewComplaint = () => {
         {/* Location Intelligence */}
         <LocationPicker
           initialCoords={[location.latitude, location.longitude]}
+          initialLocation={location}
           onLocationChange={(newLoc) => setLocation(newLoc)}
         />
 

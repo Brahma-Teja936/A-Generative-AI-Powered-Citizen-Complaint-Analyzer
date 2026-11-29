@@ -20,7 +20,8 @@ ALL_ADMIN_PERMISSIONS = [
     "MANAGE_EMERGENCY_SERVICES",
     "VIEW_AUDIT_LOGS",
     "MANAGE_USERS",
-    "MANAGE_ADMINS"
+    "MANAGE_ADMINS",
+    "DELETE_COMPLAINT"
 ]
 
 def jwt_required(f):
@@ -46,9 +47,7 @@ def jwt_required(f):
 
         db = Database.get_db()
         if db is None:
-            # Emergency offline/test fallback
-            g.current_user = {"id": user_id, "role": role, "active": True}
-            return f(*args, **kwargs)
+            return jsonify({"error": "Database unavailable"}), 503
 
         # Check in users or departments collection based on role claim
         if role == "DEPARTMENT":

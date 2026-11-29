@@ -181,6 +181,21 @@ export const CitizenComplaintDetail = () => {
           <p className="text-xs text-slate-200 leading-relaxed bg-slate-950/60 p-4 rounded-xl border border-emerald-900/40">
             {c.resolution_description || 'Work completed and verified by municipal operations.'}
           </p>
+          {c.resolution_evidence && c.resolution_evidence.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {c.resolution_evidence.map((ev, idx) => (
+                <a
+                  key={idx}
+                  href={`/${ev}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-emerald-400 border border-emerald-800/60 inline-flex items-center space-x-1"
+                >
+                  <span>Resolution Evidence #{idx + 1}</span>
+                </a>
+              ))}
+            </div>
+          )}
           <div className="text-[11px] text-slate-400">
             Resolved on {c.resolved_at ? new Date(c.resolved_at).toLocaleString() : 'N/A'}
           </div>

@@ -4,6 +4,8 @@ from backend.app.extensions import Database, serialize_doc
 from backend.app.utils.helpers import generate_complaint_id
 from backend.app.utils.audit import log_audit
 from backend.app.ai.pipeline import run_ai_complaint_pipeline
+from backend.app.ai.translator import translate_to_english, detect_language, has_non_latin_script
+from backend.app.ai.groq_client import GroqService
 from backend.app.services.email_service import EmailService
 from backend.app.services.notification_service import NotificationService
 from backend.app.services.department_service import DepartmentService
@@ -27,8 +29,15 @@ class ComplaintService:
         combined_text = f"{title}. {raw_text}" if title else raw_text
 
         # Location formatting
-        lat = float(data.get("latitude", 17.3850))
-        lng = float(data.get("longitude", 78.4867))
+        try:
+            raw_lat = data.get("latitude", 17.3850)
+            raw_lng = data.get("longitude", 78.4867)
+            lat = float(raw_lat) if str(raw_lat).strip() != "" else 17.3850
+            lng = float(raw_lng) if str(raw_lng).strip() != "" else 78.4867
+        except (TypeError, ValueError):
+            raise ValueError("Invalid latitude or longitude format.")
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+            raise ValueError("Coordinates out of valid GPS bounds.")
         location_obj = {
             "type": "Point",
             "coordinates": [lng, lat],
@@ -43,9 +52,10 @@ class ComplaintService:
 
         # Run AI Pipeline
         ai_output = run_ai_complaint_pipeline(
-            raw_text=combined_text,
+            raw_text=raw_text,
             complaint_id=complaint_id,
-            location=location_obj
+            location=location_obj,
+            title=title
         )
 
         trans = ai_output["translation"]
@@ -60,6 +70,7 @@ class ComplaintService:
             "is_training_data": False,
             "submitted_by": str(user_id),
             "title": title,
+            "translated_title_en": trans.get("translated_title_en") or title,
             "original_text": trans.get("original_text"),
             "original_language": trans.get("original_language", "en"),
             "translated_text_en": trans.get("translated_text_en"),
@@ -124,6 +135,86 @@ class ComplaintService:
         return serialize_doc(doc)
 
     @staticmethod
+    def ensure_english_translation(complaint: dict, db=None, force: bool = False) -> dict:
+        """
+        Ensures non-English complaint text/title have a valid English translation.
+        Automatically backfills existing records whose previous translation was UNAVAILABLE/untranslated.
+        """
+        if not complaint:
+            return complaint
+
+        orig_text = (complaint.get("original_text") or "").strip()
+        orig_title = (complaint.get("title") or "").strip()
+        cur_en = (complaint.get("translated_text_en") or "").strip()
+        cur_title_en = (complaint.get("translated_title_en") or "").strip()
+        cur_lang = complaint.get("original_language") or "en"
+        cur_status = complaint.get("translation_status")
+
+        needs_text_trans = force or (
+            orig_text and (
+                cur_status != "SUCCESS"
+                or not cur_en
+                or has_non_latin_script(cur_en)
+                or (cur_lang != "en" and cur_en == orig_text)
+                or (detect_language(orig_text) != "en" and cur_en == orig_text)
+            )
+        )
+        needs_title_trans = force or (
+            orig_title and (
+                not cur_title_en
+                or has_non_latin_script(cur_title_en)
+                or (detect_language(orig_title) != "en" and cur_title_en == orig_title)
+            )
+        )
+
+        if not needs_text_trans and not needs_title_trans:
+            return complaint
+
+        updates = {}
+        if needs_text_trans and orig_text:
+            trans = translate_to_english(orig_text, GroqService.call_text)
+            complaint["original_language"] = trans.get("original_language", cur_lang)
+            complaint["translated_text_en"] = trans.get("translated_text_en") or orig_text
+            complaint["translation_status"] = trans.get("translation_status")
+            complaint["translation_source"] = trans.get("translation_source")
+            updates.update({
+                "original_language": complaint["original_language"],
+                "translated_text_en": complaint["translated_text_en"],
+                "translation_status": complaint["translation_status"],
+                "translation_source": complaint["translation_source"],
+            })
+
+        if needs_title_trans and orig_title:
+            t_trans = translate_to_english(orig_title, GroqService.call_text)
+            complaint["translated_title_en"] = t_trans.get("translated_text_en") or orig_title
+            updates["translated_title_en"] = complaint["translated_title_en"]
+            if complaint.get("original_language") == "en" and t_trans.get("original_language") != "en":
+                complaint["original_language"] = t_trans["original_language"]
+                updates["original_language"] = complaint["original_language"]
+
+        if updates and db is not None and complaint.get("complaint_id"):
+            try:
+                db.complaints.update_one(
+                    {"complaint_id": complaint["complaint_id"]},
+                    {"$set": updates}
+                )
+            except Exception as e:
+                print(f"[CivicAI Translation Backfill Warning] {e}")
+
+        return complaint
+
+    @staticmethod
+    def retranslate_complaint(complaint_id: str) -> dict:
+        db = Database.get_db()
+        if db is None:
+            raise RuntimeError("Database unavailable")
+        complaint = db.complaints.find_one({"complaint_id": complaint_id, "is_training_data": False})
+        if not complaint:
+            raise ValueError("Live complaint not found")
+        ComplaintService.ensure_english_translation(complaint, db=db, force=True)
+        return serialize_doc(complaint)
+
+    @staticmethod
     def get_complaints(filter_query: dict = None, page: int = 1, page_size: int = 20, sort_by: str = "created_at"):
         """
         Retrieves live complaints with strict training data exclusion.
@@ -131,6 +222,9 @@ class ComplaintService:
         db = Database.get_db()
         if db is None:
             return {"items": [], "total": 0, "page": page, "pages": 0}
+
+        page = max(1, int(page or 1))
+        page_size = max(1, min(int(page_size or 20), 100))
 
         # ALWAYS enforce live and non-training constraints
         q = {"is_training_data": False, "record_type": "LIVE"}
@@ -140,7 +234,7 @@ class ComplaintService:
         skip = (page - 1) * page_size
         total = db.complaints.count_documents(q)
         cursor = db.complaints.find(q).sort(sort_by, -1).skip(skip).limit(page_size)
-        items = [serialize_doc(c) for c in cursor]
+        items = [serialize_doc(ComplaintService.ensure_english_translation(c, db=db)) for c in cursor]
 
         pages = (total + page_size - 1) // page_size
         return {
@@ -178,6 +272,7 @@ class ComplaintService:
         if not complaint:
             return None
 
+        ComplaintService.ensure_english_translation(complaint, db=db)
         result = serialize_doc(complaint)
 
         # Sanitize internal AI reasoning / admin notes if citizen is viewing
@@ -297,7 +392,7 @@ class ComplaintService:
             raise ValueError("Invalid department ID")
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        db.complaints.update_one(
+        res = db.complaints.update_one(
             {"complaint_id": complaint_id, "is_training_data": False},
             {
                 "$set": {
@@ -318,20 +413,26 @@ class ComplaintService:
                 }
             }
         )
+        if res.matched_count == 0:
+            raise ValueError("Live complaint not found")
 
         complaint = db.complaints.find_one({"complaint_id": complaint_id})
+        ComplaintService.ensure_english_translation(complaint, db=db)
+
+        display_title = complaint.get("translated_title_en") or complaint.get("title") or ""
+        display_desc = complaint.get("translated_text_en") or complaint.get("original_text") or ""
 
         # Dynamic email retrieval directly from MongoDB
         dept_email = DepartmentService.get_department_email(department_id)
         if dept_email:
             EmailService.send_department_notification(complaint, dept_email)
 
-        # In-app notification to department
+        # In-app notification to department (with English translated summary)
         NotificationService.create_notification(
             user_id=department_id,
             role="DEPARTMENT",
             title=f"New Task Assigned: {complaint_id}",
-            message=f"Complaint '{complaint.get('title')}' has been assigned to your department.",
+            message=f"{display_title} — {display_desc[:180]}",
             link=f"/department/complaints/{complaint_id}",
             complaint_id=complaint_id
         )
@@ -366,19 +467,7 @@ class ComplaintService:
             raise RuntimeError("Database unavailable")
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        progress_entry = {
-            "complaint_id": complaint_id,
-            "department_id": str(dept_id),
-            "description": description,
-            "status": new_status,
-            "evidence": evidence or [],
-            "estimated_completion": estimated_completion,
-            "created_at": now
-        }
-
-        db.complaint_progress.insert_one(progress_entry)
-
-        db.complaints.update_one(
+        res = db.complaints.update_one(
             {"complaint_id": complaint_id, "is_training_data": False},
             {
                 "$set": {
@@ -396,6 +485,20 @@ class ComplaintService:
                 }
             }
         )
+        if res.matched_count == 0:
+            raise ValueError("Live complaint not found")
+
+        progress_entry = {
+            "complaint_id": complaint_id,
+            "department_id": str(dept_id),
+            "description": description,
+            "status": new_status,
+            "evidence": evidence or [],
+            "estimated_completion": estimated_completion,
+            "created_at": now
+        }
+
+        db.complaint_progress.insert_one(progress_entry)
 
         complaint = db.complaints.find_one({"complaint_id": complaint_id})
 
@@ -425,7 +528,7 @@ class ComplaintService:
             raise ValueError("Detailed resolution description is required.")
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        db.complaints.update_one(
+        res = db.complaints.update_one(
             {"complaint_id": complaint_id, "is_training_data": False},
             {
                 "$set": {
@@ -446,6 +549,8 @@ class ComplaintService:
                 }
             }
         )
+        if res.matched_count == 0:
+            raise ValueError("Live complaint not found")
 
         complaint = db.complaints.find_one({"complaint_id": complaint_id})
 
@@ -538,7 +643,10 @@ class ComplaintService:
         db.complaints.delete_one({"complaint_id": complaint_id})
         db.complaint_progress.delete_many({"complaint_id": complaint_id})
         db.notifications.delete_many({"complaint_id": complaint_id})
-        db.emergency_alerts.delete_many({"complaint_id": complaint_id})
+        db.emergency_actions.delete_many({"complaint_id": complaint_id})
+        db.model_predictions.delete_many({"complaint_id": complaint_id})
+        db.model_corrections.delete_many({"complaint_id": complaint_id})
+        db.email_logs.delete_many({"complaint_id": complaint_id})
         db.feedback.delete_many({"complaint_id": complaint_id})
 
         log_audit(

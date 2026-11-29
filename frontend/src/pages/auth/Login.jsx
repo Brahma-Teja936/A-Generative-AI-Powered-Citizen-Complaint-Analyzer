@@ -12,7 +12,7 @@ export const Login = () => {
   // Mode: 'CLIENT' | 'ADMIN' | 'DEPARTMENT'
   const [loginMode, setLoginMode] = useState(() => {
     if (location.pathname.includes('admin')) return 'ADMIN';
-    if (location.pathname.includes('dept')) return 'DEPARTMENT';
+    if (location.pathname.includes('department') || location.pathname.includes('dept')) return 'DEPARTMENT';
     return 'CLIENT';
   });
   const [identifier, setIdentifier] = useState('');

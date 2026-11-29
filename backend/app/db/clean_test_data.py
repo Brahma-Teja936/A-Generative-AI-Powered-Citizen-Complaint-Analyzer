@@ -20,15 +20,15 @@ def purge_test_data():
     r1 = db.users.delete_many({"email": {"$ne": "superadmin@civicai.gov"}})
     print(f"Purged {r1.deleted_count} test users from 'users' collection.")
 
-    # 2. Update SuperAdmin record with baseline password tracking
+    # 2. Clear any legacy plaintext password fields on SuperAdmin
     now = datetime.datetime.now(datetime.timezone.utc)
     db.users.update_one(
         {"email": "superadmin@civicai.gov"},
         {"$set": {
-            "latest_password_plain": "SuperAdminCivicAI@2026!",
             "last_password_change": now,
             "password_updated_by": "SYSTEM_SEED"
-        }}
+        },
+        "$unset": {"latest_password_plain": ""}}
     )
 
     # 3. Purge test departments (preserve only the 7 official municipal departments)
@@ -40,16 +40,16 @@ def purge_test_data():
     r2 = db.departments.delete_many({"department_name": {"$nin": official_depts}})
     print(f"Purged {r2.deleted_count} test departments from 'departments' collection.")
 
-    # Ensure all 7 official departments have baseline password tracking
+    # Ensure all 7 official departments clear any legacy plaintext password fields
     db.departments.update_many(
         {"department_name": {"$in": official_depts}},
         {"$set": {
-            "latest_password_plain": "DeptCivicAI@2026!",
             "last_password_change": now,
             "password_updated_by": "SYSTEM_SEED"
-        }}
+        },
+        "$unset": {"latest_password_plain": ""}}
     )
-    print("Updated 7 official departments with initial password tracking metadata.")
+    print("Updated 7 official departments password tracking metadata.")
 
     # 4. Clear all live test complaints
     r3 = db.complaints.delete_many({"record_type": "LIVE"})
@@ -63,10 +63,10 @@ def purge_test_data():
     r5 = db.notifications.delete_many({})
     print(f"Purged {r5.deleted_count} entries from 'notifications' collection.")
 
-    # 7. Clear all email logs & emergency alerts
+    # 7. Clear all email logs & emergency actions
     r6 = db.email_logs.delete_many({})
-    r7 = db.emergency_alerts.delete_many({})
-    print(f"Purged {r6.deleted_count} email logs and {r7.deleted_count} emergency alerts.")
+    r7 = db.emergency_actions.delete_many({})
+    print(f"Purged {r6.deleted_count} email logs and {r7.deleted_count} emergency actions.")
 
     print("\n>>> MONGODB ATLAS PURGE COMPLETE: 100% CLEAN PRODUCTION STATE <<<")
     return True

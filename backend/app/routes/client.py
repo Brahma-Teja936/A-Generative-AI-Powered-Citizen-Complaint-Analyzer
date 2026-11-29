@@ -5,7 +5,7 @@ from backend.app.extensions import Database, serialize_doc
 from backend.app.middleware.auth import roles_required
 from backend.app.services.complaint_service import ComplaintService
 from backend.app.services.notification_service import NotificationService
-from backend.app.utils.helpers import save_uploaded_file
+from backend.app.utils.helpers import save_uploaded_file, parse_pagination
 
 client_bp = Blueprint("client", __name__)
 
@@ -20,6 +20,8 @@ def get_dashboard():
     user = getattr(g, "current_user", {})
     user_id = str(user.get("id"))
     db = Database.get_db()
+    if db is None:
+        return jsonify({"error": "Database unavailable"}), 503
 
     base = {
         "submitted_by": user_id,
@@ -55,26 +57,29 @@ def submit_complaint():
     user_id = str(user.get("id"))
 
     # Support either JSON or multipart form-data
-    if request.is_json:
-        data = request.get_json() or {}
-        attachment_paths = data.get("attachments", [])
-    else:
-        data = request.form.to_dict()
-        attachment_paths = []
-        if "attachments" in request.files:
-            files = request.files.getlist("attachments")
-            for f in files:
-                if f and f.filename:
-                    path = save_uploaded_file(f, subfolder="complaints")
-                    if path:
-                        attachment_paths.append(path)
-
-    title = data.get("title", "").strip()
-    description = data.get("description", "").strip()
-    if not description:
-        return jsonify({"error": "Complaint description is required"}), 400
-
     try:
+        if request.is_json:
+            data = request.get_json() or {}
+            raw_attachments = data.get("attachments", [])
+            attachment_paths = [
+                a for a in raw_attachments
+                if isinstance(a, str) and a.startswith("uploads/") and ".." not in a
+            ] if isinstance(raw_attachments, list) else []
+        else:
+            data = request.form.to_dict()
+            attachment_paths = []
+            if "attachments" in request.files:
+                files = request.files.getlist("attachments")
+                for f in files:
+                    if f and f.filename:
+                        path = save_uploaded_file(f, subfolder="complaints")
+                        if path:
+                            attachment_paths.append(path)
+
+        description = data.get("description", "").strip()
+        if not description:
+            return jsonify({"error": "Complaint description is required"}), 400
+
         new_complaint = ComplaintService.create_complaint(
             user_id=user_id,
             data=data,
@@ -90,8 +95,7 @@ def list_my_complaints():
     user = getattr(g, "current_user", {})
     user_id = str(user.get("id"))
 
-    page = int(request.args.get("page", 1))
-    page_size = int(request.args.get("page_size", 20))
+    page, page_size = parse_pagination(request.args, default_page=1, default_size=20)
     status = request.args.get("status")
 
     # STRICT ISOLATION: submitted_by MUST equal user_id
@@ -126,7 +130,7 @@ def get_my_complaint(complaint_id):
 
     # Fetch feedback if already provided
     db = Database.get_db()
-    feedback = db.feedback.find_one({"complaint_id": complaint_id})
+    feedback = db.feedback.find_one({"complaint_id": complaint_id}) if db is not None else None
 
     return jsonify({
         "complaint": complaint,

@@ -88,7 +88,14 @@ export const DepartmentComplaints = () => {
                     <SeverityBadge severity={c.severity} />
                     <UrgencyBadge urgency={c.urgency} />
                   </div>
-                  <h3 className="text-base font-semibold text-white">{c.title}</h3>
+                  <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                    <span>{c.translated_title_en || c.title}</span>
+                    {c.original_language && c.original_language !== 'en' && (
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                        {c.original_language}→EN
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-xs text-slate-300 line-clamp-2 max-w-3xl">
                     {c.translated_text_en || c.original_text}
                   </p>

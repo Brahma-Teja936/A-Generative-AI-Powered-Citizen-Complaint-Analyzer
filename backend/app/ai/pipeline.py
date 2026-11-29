@@ -5,7 +5,7 @@ from backend.app.ai.translator import translate_to_english
 from backend.app.ai.groq_client import GroqService
 from backend.app.ai.duplicate_detector import check_duplicate_complaints
 
-def run_ai_complaint_pipeline(raw_text: str, complaint_id: str = None, location: dict = None) -> dict:
+def run_ai_complaint_pipeline(raw_text: str, complaint_id: str = None, location: dict = None, title: str = "") -> dict:
     """
     Complete AI Analysis Pipeline:
     1. Language Detection & English Translation (Original text preserved immutably)
@@ -15,9 +15,22 @@ def run_ai_complaint_pipeline(raw_text: str, complaint_id: str = None, location:
     5. Emergency & Risk Identification
     6. Prediction persistence to model_predictions collection
     """
-    # Step 1: Multilingual Translation
+    # Step 1: Multilingual Translation (translate description & title independently)
     trans_result = translate_to_english(raw_text, GroqService.call_text)
-    processed_text = trans_result.get("translated_text_en") or raw_text
+    desc_en = trans_result.get("translated_text_en") or raw_text
+
+    title_en = title
+    if title and title.strip():
+        title_trans = translate_to_english(title, GroqService.call_text)
+        title_en = title_trans.get("translated_text_en") or title
+        if trans_result.get("original_language") == "en" and title_trans.get("original_language") not in ("en", None):
+            trans_result["original_language"] = title_trans["original_language"]
+            if trans_result.get("translation_source") == "DIRECT":
+                trans_result["translation_source"] = title_trans.get("translation_source", "DIRECT")
+                trans_result["translation_status"] = title_trans.get("translation_status", "SUCCESS")
+    trans_result["translated_title_en"] = title_en
+
+    processed_text = f"{title_en}. {desc_en}".strip(". ") if title_en else desc_en
 
     # Step 2: TF-IDF + XGBoost Classification
     predictor = MLPredictor.get_instance()

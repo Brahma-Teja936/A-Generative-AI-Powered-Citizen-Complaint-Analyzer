@@ -134,6 +134,9 @@ def admin_login():
     identifier = data.get("identifier", "").strip().lower()
     password = data.get("password", "")
 
+    if not identifier or not password:
+        return jsonify({"error": "Username/Email and password required."}), 400
+
     db = Database.get_db()
     if db is None:
         return jsonify({"error": "Database unavailable"}), 500
@@ -171,6 +174,7 @@ def admin_login():
 
     safe_user = serialize_doc(user)
     safe_user.pop("password_hash", None)
+    safe_user.pop("latest_password_plain", None)
 
     return jsonify({
         "message": "Admin login successful",
@@ -186,6 +190,9 @@ def department_login():
     data = request.get_json() or {}
     identifier = data.get("identifier", "").strip().lower()
     password = data.get("password", "")
+
+    if not identifier or not password:
+        return jsonify({"error": "Department email/username and password required."}), 400
 
     db = Database.get_db()
     if db is None:
@@ -210,6 +217,7 @@ def department_login():
 
     safe_dept = serialize_doc(dept)
     safe_dept.pop("password_hash", None)
+    safe_dept.pop("latest_password_plain", None)
 
     return jsonify({
         "message": "Department login successful",
@@ -238,6 +246,7 @@ def get_current_profile():
     safe = serialize_doc(user)
     if isinstance(safe, dict):
         safe.pop("password_hash", None)
+        safe.pop("latest_password_plain", None)
     return jsonify({"user": safe}), 200
 
 @auth_bp.route("/change-password", methods=["POST"])
@@ -278,11 +287,11 @@ def change_password():
             {"_id": obj_id},
             {"$set": {
                 "password_hash": new_hash,
-                "latest_password_plain": new_pw,
                 "last_password_change": now,
                 "password_updated_by": f"DEPARTMENT:{dept.get('username')}",
                 "updated_at": now
-            }}
+            },
+            "$unset": {"latest_password_plain": ""}}
         )
     else:
         obj_id = ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id
@@ -294,11 +303,11 @@ def change_password():
             {"_id": obj_id},
             {"$set": {
                 "password_hash": new_hash,
-                "latest_password_plain": new_pw,
                 "last_password_change": now,
                 "password_updated_by": f"{role}:{user_doc.get('username') or user_doc.get('email')}",
                 "updated_at": now
-            }}
+            },
+            "$unset": {"latest_password_plain": ""}}
         )
 
     log_audit(

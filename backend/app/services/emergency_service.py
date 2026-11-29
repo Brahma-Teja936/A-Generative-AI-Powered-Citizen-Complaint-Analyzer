@@ -1,4 +1,5 @@
 import datetime
+import uuid
 from bson import ObjectId
 from backend.app.extensions import Database, serialize_doc
 from backend.app.utils.helpers import calculate_haversine_distance_km
@@ -40,7 +41,7 @@ class EmergencyService:
         lng = float(data.get("longitude", 78.4867))
 
         doc = {
-            "service_id": f"EMS-{int(datetime.datetime.now().timestamp()) % 100000}",
+            "service_id": f"EMS-{uuid.uuid4().hex[:6].upper()}",
             "service_type": data.get("service_type", "AMBULANCE"),
             "organization_name": data.get("organization_name", "").strip(),
             "phone": data.get("phone", "").strip(),
@@ -104,7 +105,7 @@ class EmergencyService:
             "emergency_declaration_notes": declaration_notes
         }
 
-        db.complaints.update_one(
+        res = db.complaints.update_one(
             {"complaint_id": complaint_id},
             {
                 "$set": update_doc,
@@ -118,6 +119,8 @@ class EmergencyService:
                 }
             }
         )
+        if res.matched_count == 0:
+            raise ValueError("Complaint not found")
 
         log_audit(
             action="EMERGENCY_DECLARED",
@@ -147,6 +150,10 @@ class EmergencyService:
             raise RuntimeError("Database unavailable")
 
         now = datetime.datetime.now(datetime.timezone.utc)
+        complaint = db.complaints.find_one({"complaint_id": complaint_id})
+        if not complaint:
+            raise ValueError("Complaint not found")
+
         action_doc = {
             "complaint_id": complaint_id,
             "service_type": service_type,
@@ -246,7 +253,7 @@ class EmergencyService:
             raise RuntimeError("Database unavailable")
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        db.complaints.update_one(
+        res = db.complaints.update_one(
             {"complaint_id": complaint_id},
             {
                 "$set": {
@@ -265,6 +272,8 @@ class EmergencyService:
                 }
             }
         )
+        if res.matched_count == 0:
+            raise ValueError("Complaint not found")
 
         db.emergency_actions.update_many(
             {"complaint_id": complaint_id},

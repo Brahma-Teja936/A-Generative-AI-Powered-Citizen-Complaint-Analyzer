@@ -150,16 +150,26 @@ export const DepartmentComplaintDetail = () => {
         </div>
 
         <div>
-          <h2 className="text-xl font-bold text-white">{c.title}</h2>
-          <div className="mt-3 p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-200 leading-relaxed space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold text-white">{c.translated_title_en || c.title}</h2>
+            {c.original_language && (
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                Lang: {c.original_language.toUpperCase()}
+              </span>
+            )}
+          </div>
+          {c.translated_title_en && c.translated_title_en !== c.title && (
+            <div className="text-xs text-slate-400 mt-1">Original Title: {c.title}</div>
+          )}
+          <div className="mt-3 p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-200 leading-relaxed space-y-2.5">
             <div>
-              <span className="font-semibold text-slate-400">Original Citizen Text: </span>
-              {c.original_text}
+              <span className="font-semibold text-civic-400">English Translation ({c.translation_source || 'DIRECT'}): </span>
+              <span className="text-white">{c.translated_text_en || c.original_text}</span>
             </div>
-            {c.translated_text_en && c.original_language !== 'en' && (
-              <div className="pt-2 border-t border-slate-800 text-slate-300">
-                <span className="font-semibold text-civic-400">English Translation: </span>
-                {c.translated_text_en}
+            {(c.original_language !== 'en' || (c.translated_text_en && c.translated_text_en !== c.original_text)) && (
+              <div className="pt-2 border-t border-slate-800 text-slate-400">
+                <span className="font-semibold text-slate-400">Original Citizen Text ({(c.original_language || 'unknown').toUpperCase()}): </span>
+                {c.original_text}
               </div>
             )}
           </div>
@@ -175,6 +185,52 @@ export const DepartmentComplaintDetail = () => {
             <div className="font-medium text-slate-200 mt-0.5">{c.estimated_completion || 'Not specified'}</div>
           </div>
         </div>
+
+        {/* Citizen Attachments */}
+        {c.attachments && c.attachments.length > 0 && (
+          <div>
+            <div className="text-xs font-semibold text-slate-400 mb-2 flex items-center space-x-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Citizen Evidence Attachments ({c.attachments.length})</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {c.attachments.map((att, idx) => (
+                <a
+                  key={idx}
+                  href={`/${att}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-indigo-400 border border-slate-800 inline-flex items-center space-x-1"
+                >
+                  <span>Attachment #{idx + 1}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Official Resolution Evidence */}
+        {isResolved && (
+          <div className="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/20 space-y-2 text-xs">
+            <div className="font-bold text-emerald-400 uppercase tracking-wider">Resolution Summary</div>
+            <p className="text-slate-200">{c.resolution_description || 'Work completed.'}</p>
+            {c.resolution_evidence && c.resolution_evidence.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {c.resolution_evidence.map((ev, idx) => (
+                  <a
+                    key={idx}
+                    href={`/${ev}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 border border-emerald-800/60"
+                  >
+                    Resolution Evidence #{idx + 1}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Add Progress Update Form */}

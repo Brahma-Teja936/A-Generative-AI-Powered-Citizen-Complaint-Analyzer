@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { MapPin, Navigation, Loader2 } from 'lucide-react';
 
@@ -20,34 +20,42 @@ function MapClickHandler({ onLocationSelect }) {
   return null;
 }
 
-export const LocationPicker = ({ onLocationChange, initialCoords = [17.3850, 78.4867] }) => {
+function MapViewUpdater({ position }) {
+  const map = useMap();
+  useEffect(() => {
+    if (position && position.length === 2) {
+      map.setView(position, map.getZoom());
+    }
+  }, [position, map]);
+  return null;
+}
+
+export const LocationPicker = ({ onLocationChange, initialCoords = [17.3850, 78.4867], initialLocation = null }) => {
   const [position, setPosition] = useState(initialCoords); // [lat, lng]
   const [addressData, setAddressData] = useState({
-    address: '',
-    area: '',
-    city: 'Hyderabad',
-    state: 'Telangana',
-    postal_code: '',
+    address: initialLocation?.address || '',
+    area: initialLocation?.area || '',
+    city: initialLocation?.city || 'Hyderabad',
+    state: initialLocation?.state || 'Telangana',
+    postal_code: initialLocation?.postal_code || '',
     latitude: initialCoords[0],
     longitude: initialCoords[1]
   });
   const [loadingGeo, setLoadingGeo] = useState(false);
 
-  const reverseGeocode = async (lat, lng) => {
+  const reverseGeocode = async (lat, lng, baseData) => {
     setLoadingGeo(true);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {
-        headers: { 'User-Agent': 'CivicAI-Client/1.0' }
-      });
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
       const data = await res.json();
       if (data && data.address) {
         const addr = data.address;
         const newAddress = {
-          address: data.display_name || '',
-          area: addr.suburb || addr.neighbourhood || addr.residential || addr.road || '',
-          city: addr.city || addr.town || addr.county || 'Hyderabad',
-          state: addr.state || 'Telangana',
-          postal_code: addr.postcode || '',
+          address: data.display_name || baseData.address,
+          area: addr.suburb || addr.neighbourhood || addr.residential || addr.road || baseData.area,
+          city: addr.city || addr.town || addr.county || baseData.city || 'Hyderabad',
+          state: addr.state || baseData.state || 'Telangana',
+          postal_code: addr.postcode || baseData.postal_code,
           latitude: lat,
           longitude: lng
         };
@@ -63,8 +71,10 @@ export const LocationPicker = ({ onLocationChange, initialCoords = [17.3850, 78.
 
   const handleLocationSelect = (lat, lng) => {
     setPosition([lat, lng]);
-    setAddressData(prev => ({ ...prev, latitude: lat, longitude: lng }));
-    reverseGeocode(lat, lng);
+    const updated = { ...addressData, latitude: lat, longitude: lng };
+    setAddressData(updated);
+    if (onLocationChange) onLocationChange(updated);
+    reverseGeocode(lat, lng, updated);
   };
 
   const handleGetCurrentLocation = () => {
@@ -118,6 +128,7 @@ export const LocationPicker = ({ onLocationChange, initialCoords = [17.3850, 78.
           />
           <Marker position={position} />
           <MapClickHandler onLocationSelect={handleLocationSelect} />
+          <MapViewUpdater position={position} />
         </MapContainer>
         <div className="absolute bottom-2 left-2 bg-slate-900/90 backdrop-blur px-2.5 py-1 rounded text-[10px] text-slate-400 border border-slate-700 z-[400]">
           Click map to reposition marker

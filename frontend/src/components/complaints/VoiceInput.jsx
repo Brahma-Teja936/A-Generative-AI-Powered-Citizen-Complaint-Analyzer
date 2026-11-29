@@ -7,6 +7,13 @@ export const VoiceInput = ({ onTranscriptionChange, initialText = '' }) => {
   const [transcript, setTranscript] = useState(initialText);
   const [error, setError] = useState(null);
   const recognitionRef = useRef(null);
+  const baseTextRef = useRef(initialText);
+  const transcriptRef = useRef(initialText);
+  const callbackRef = useRef(onTranscriptionChange);
+
+  useEffect(() => {
+    callbackRef.current = onTranscriptionChange;
+  }, [onTranscriptionChange]);
 
   useEffect(() => {
     // Check if browser Web Speech API is supported
@@ -22,18 +29,22 @@ export const VoiceInput = ({ onTranscriptionChange, initialText = '' }) => {
     recognition.lang = selectedLang;
 
     recognition.onstart = () => {
+      baseTextRef.current = transcriptRef.current;
       setIsListening(true);
       setError(null);
     };
 
     recognition.onresult = (event) => {
-      let currentTranscript = '';
+      let spoken = '';
       for (let i = 0; i < event.results.length; i++) {
-        currentTranscript += event.results[i][0].transcript + ' ';
+        spoken += event.results[i][0].transcript + ' ';
       }
-      setTranscript(currentTranscript.trim());
-      if (onTranscriptionChange) {
-        onTranscriptionChange(currentTranscript.trim());
+      const prefix = baseTextRef.current ? `${baseTextRef.current.trim()} ` : '';
+      const combined = `${prefix}${spoken.trim()}`.trim();
+      transcriptRef.current = combined;
+      setTranscript(combined);
+      if (callbackRef.current) {
+        callbackRef.current(combined);
       }
     };
 
@@ -84,9 +95,10 @@ export const VoiceInput = ({ onTranscriptionChange, initialText = '' }) => {
 
   const handleManualEdit = (e) => {
     const val = e.target.value;
+    transcriptRef.current = val;
     setTranscript(val);
-    if (onTranscriptionChange) {
-      onTranscriptionChange(val);
+    if (callbackRef.current) {
+      callbackRef.current(val);
     }
   };
 

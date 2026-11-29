@@ -4,18 +4,18 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { 
   LayoutDashboard, AlertOctagon, Flame, ShieldAlert, Building2, 
-  Users2, UserCheck, BarChart3, History, Settings, LogOut, Menu, X, Bell 
+  Users2, UserCheck, BarChart3, Layers, History, Settings, LogOut, Menu, X 
 } from 'lucide-react';
 
 export const AdminLayout = () => {
-  const { user, logout, role } = useAuth();
+  const { user, logout, role, hasPermission } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [criticalCount, setCriticalCount] = useState(0);
 
   useEffect(() => {
-    // Fetch live critical count
+    if (!hasPermission('VIEW_CRITICAL')) return;
     const fetchCounters = async () => {
       try {
         const res = await api.get('/admin/complaints/critical?page_size=1');
@@ -25,7 +25,7 @@ export const AdminLayout = () => {
     fetchCounters();
     const interval = setInterval(fetchCounters, 15000); // 15s refresh
     return () => clearInterval(interval);
-  }, []);
+  }, [role]);
 
   const handleLogout = async () => {
     await logout();
@@ -34,17 +34,18 @@ export const AdminLayout = () => {
 
   const navItems = [
     { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-    { label: 'Complaints', path: '/admin/complaints', icon: Users2 },
-    { label: 'Critical Incidents', path: '/admin/critical', icon: AlertOctagon, badge: criticalCount > 0 ? criticalCount : null, badgeColor: 'bg-rose-600' },
-    { label: 'Urgent Cases', path: '/admin/urgent', icon: Flame },
-    { label: 'Emergency Center', path: '/admin/emergency', icon: ShieldAlert, highlight: true },
+    { label: 'Complaints', path: '/admin/complaints', icon: Users2, perm: 'VIEW_COMPLAINTS' },
+    { label: 'Critical Incidents', path: '/admin/critical', icon: AlertOctagon, perm: 'VIEW_CRITICAL', badge: criticalCount > 0 ? criticalCount : null, badgeColor: 'bg-rose-600' },
+    { label: 'Urgent Cases', path: '/admin/urgent', icon: Flame, perm: 'VIEW_URGENT' },
+    { label: 'Emergency Center', path: '/admin/emergency', icon: ShieldAlert, perm: 'EMERGENCY_RESPONSE', highlight: true },
     { label: 'Departments', path: '/admin/departments', icon: Building2 },
     ...(role === 'SUPER_ADMIN' ? [{ label: 'Administrators', path: '/admin/admins', icon: UserCheck }] : []),
-    { label: 'Registered Citizens', path: '/admin/users', icon: Users2 },
-    { label: 'System Analytics', path: '/admin/analytics', icon: BarChart3 },
-    { label: 'Audit Logs', path: '/admin/audit-logs', icon: History },
+    { label: 'Registered Citizens', path: '/admin/users', icon: Users2, perm: 'MANAGE_USERS' },
+    { label: 'System Analytics', path: '/admin/analytics', icon: BarChart3, perm: 'VIEW_ANALYTICS' },
+    { label: 'Department Insights', path: '/admin/department-insights', icon: Layers, perm: 'VIEW_ANALYTICS' },
+    { label: 'Audit Logs', path: '/admin/audit-logs', icon: History, perm: 'VIEW_AUDIT_LOGS' },
     { label: 'Profile & Settings', path: '/admin/profile', icon: Settings },
-  ];
+  ].filter(item => !item.perm || hasPermission(item.perm));
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col md:flex-row text-slate-100">

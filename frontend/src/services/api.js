@@ -8,8 +8,14 @@ const api = axios.create({
 // Attach Authorization token to requests if available in localStorage
 api.interceptors.request.use(
   (config) => {
+    const isAuthLoginOrReg = config.url && (
+      config.url.startsWith('/auth/login') ||
+      config.url.startsWith('/auth/admin/login') ||
+      config.url.startsWith('/auth/department/login') ||
+      config.url.startsWith('/auth/register')
+    );
     const token = localStorage.getItem('civicai_token');
-    if (token) {
+    if (token && !isAuthLoginOrReg) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -21,12 +27,15 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
-      // If token expired, clear localStorage and optionally redirect
+    const reqUrl = error.config?.url || '';
+    const onLoginPage = window.location.pathname.includes('/login');
+    if (error.response && error.response.status === 401 && !reqUrl.includes('/login')) {
       if (localStorage.getItem('civicai_token')) {
         localStorage.removeItem('civicai_token');
         localStorage.removeItem('civicai_user');
-        window.location.href = '/login';
+        if (!onLoginPage) {
+          window.location.href = '/login';
+        }
       }
     }
     return Promise.reject(error);
