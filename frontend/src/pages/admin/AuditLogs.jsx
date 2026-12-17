@@ -67,8 +67,9 @@ export const AdminAuditLogs = () => {
                     </td>
                     <td className="p-3.5 whitespace-nowrap">
                       <span className={`px-2 py-0.5 rounded font-bold ${
-                        log.action.includes('EMERGENCY') ? 'bg-rose-950 text-rose-300 border border-rose-800' :
+                        log.action.includes('EMERGENCY') || log.action.includes('DELETED') || log.action.includes('UNAUTHORIZED') || log.action.includes('FAILED') ? 'bg-rose-950 text-rose-300 border border-rose-800' :
                         log.action.includes('LOGIN') ? 'bg-blue-950 text-blue-300 border border-blue-800' :
+                        log.action.includes('REACTIVATED') || log.action.includes('ACTIVATED') ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
                         log.action.includes('DEACTIVATED') ? 'bg-amber-950 text-amber-300 border border-amber-800' :
                         'bg-slate-900 text-slate-300 border border-slate-800'
                       }`}>

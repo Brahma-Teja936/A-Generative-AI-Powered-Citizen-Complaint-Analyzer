@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import api from '../../services/api';
-import { StatusBadge, SeverityBadge, PriorityBadge, UrgencyBadge } from '../../components/ui/Badge';
+import api, { openProtectedAttachment } from '../../services/api';
+import { StatusBadge, SeverityBadge, PriorityBadge, UrgencyBadge, HandoverBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { AIAnalysisReport } from '../../components/complaints/AIAnalysisReport';
 import { 
@@ -17,14 +17,29 @@ export const AdminComplaintDetail = () => {
   const [loading, setLoading] = useState(true);
   const [translating, setTranslating] = useState(false);
 
-  // Department Assignment State
+  // Department Assignment State (Primary, Shared, Sequential)
+  const [assignMode, setAssignMode] = useState('PRIMARY_ONLY');
   const [selectedDeptId, setSelectedDeptId] = useState('');
+  const [selectedSecDeptId, setSelectedSecDeptId] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
   const [assigning, setAssigning] = useState(false);
+
+  // Sequential / Final Review Controls
+  const [seqActionReason, setSeqActionReason] = useState('');
+  const [seqActing, setSeqActing] = useState(false);
+  const [finalReworkReason, setFinalReworkReason] = useState('');
+  const [finalResNotes, setFinalResNotes] = useState('');
+  const [finalActing, setFinalActing] = useState(false);
 
   // Quick Resolve State
   const [resolveModal, setResolveModal] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [resolving, setResolving] = useState(false);
+
+  // Admin Status Control
+  const [adminTargetStatus, setAdminTargetStatus] = useState('UNDER_REVIEW');
+  const [adminStatusRemarks, setAdminStatusRemarks] = useState('');
+  const [updatingAdminStatus, setUpdatingAdminStatus] = useState(false);
 
   const handleDelete = async () => {
     if (!window.confirm(`Are you sure you want to permanently delete complaint ${id}? This cannot be undone.`)) {
@@ -51,6 +66,15 @@ export const AdminComplaintDetail = () => {
       if (cmpRes.data.assigned_department_id) {
         setSelectedDeptId(cmpRes.data.assigned_department_id);
       }
+      if (cmpRes.data.routing_strategy && ['PRIMARY_ONLY', 'SHARED', 'SEQUENTIAL'].includes(cmpRes.data.routing_strategy)) {
+        setAssignMode(cmpRes.data.routing_strategy);
+      }
+      if (cmpRes.data.planned_secondary_department_id) {
+        setSelectedSecDeptId(cmpRes.data.planned_secondary_department_id);
+      }
+      if (cmpRes.data.status) {
+        setAdminTargetStatus(cmpRes.data.status);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -75,15 +99,108 @@ export const AdminComplaintDetail = () => {
   const handleAssignDepartment = async (e) => {
     e.preventDefault();
     if (!selectedDeptId) return;
+    if ((assignMode === 'SHARED' || assignMode === 'SEQUENTIAL') && (!selectedSecDeptId || selectedSecDeptId === selectedDeptId)) {
+      alert('Please select a distinct secondary department for Shared or Sequential assignment.');
+      return;
+    }
     setAssigning(true);
     try {
-      const res = await api.put(`/admin/complaints/${id}/assign`, { department_id: selectedDeptId });
+      let res;
+      if (assignMode === 'SHARED') {
+        res = await api.post(`/admin/complaints/${id}/assign-shared`, {
+          primary_department_id: selectedDeptId,
+          secondary_department_id: selectedSecDeptId,
+          reason: reassignReason,
+        });
+      } else if (assignMode === 'SEQUENTIAL') {
+        res = await api.post(`/admin/complaints/${id}/assign-sequential`, {
+          primary_department_id: selectedDeptId,
+          secondary_department_id: selectedSecDeptId,
+          reason: reassignReason,
+        });
+      } else {
+        res = await api.put(`/admin/complaints/${id}/assign`, {
+          department_id: selectedDeptId,
+          reason: reassignReason,
+        });
+      }
       setComplaint(res.data);
-      alert('Complaint assigned to department. In-app notification & dispatch email sent.');
+      setReassignReason('');
+      alert('Department routing updated successfully.');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to assign department.');
     } finally {
       setAssigning(false);
+    }
+  };
+
+  const handleSequentialDecision = async (action) => {
+    setSeqActing(true);
+    try {
+      const res = await api.post(`/admin/complaints/${id}/sequential-decision`, {
+        action,
+        reason: seqActionReason,
+        secondary_department_id: selectedSecDeptId || complaint?.planned_secondary_department_id,
+      });
+      setComplaint(res.data);
+      setSeqActionReason('');
+      alert(`Sequential decision (${action.replace(/_/g, ' ')}) applied.`);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to process sequential decision.');
+    } finally {
+      setSeqActing(false);
+    }
+  };
+
+  const handleFinalReview = async (approve) => {
+    setFinalActing(true);
+    try {
+      const res = await api.post(`/admin/complaints/${id}/final-review`, {
+        approve,
+        resolution_description: finalResNotes,
+        rework_reason: finalReworkReason,
+      });
+      setComplaint(res.data);
+      setFinalReworkReason('');
+      setFinalResNotes('');
+      alert(approve ? 'Complaint approved & resolved!' : 'Returned to department(s) for additional work.');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Final review action failed.');
+    } finally {
+      setFinalActing(false);
+    }
+  };
+
+  const handleRerouteDecision = async (approve) => {
+    try {
+      const res = await api.post(`/admin/complaints/${id}/reroute-decision`, {
+        approve,
+        reason: reassignReason,
+      });
+      setComplaint(res.data);
+      alert(approve ? 'Reroute request approved.' : 'Reroute request rejected.');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to process reroute decision.');
+    }
+  };
+
+  const handleAdminStatusUpdate = async (e) => {
+    e.preventDefault();
+    setUpdatingAdminStatus(true);
+    try {
+      const res = await api.put(`/admin/complaints/${id}/status`, {
+        status: adminTargetStatus,
+        remarks: adminStatusRemarks,
+      });
+      if (res.data?.complaint) {
+        setComplaint(res.data.complaint);
+      }
+      setAdminStatusRemarks('');
+      alert('Complaint status updated and creator notified.');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to update status.');
+    } finally {
+      setUpdatingAdminStatus(false);
     }
   };
 
@@ -165,6 +282,7 @@ export const AdminComplaintDetail = () => {
             <SeverityBadge severity={complaint.severity} />
             <PriorityBadge priority={complaint.priority} />
             <UrgencyBadge urgency={complaint.urgency} />
+            <HandoverBadge status={complaint.handover_status} />
           </div>
 
           <div className="flex items-center space-x-2">
@@ -260,15 +378,14 @@ export const AdminComplaintDetail = () => {
             </div>
             <div className="flex flex-wrap gap-2">
               {complaint.attachments.map((att, idx) => (
-                <a
+                <button
+                  type="button"
                   key={idx}
-                  href={`/${att}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-civic-400 border border-slate-800 inline-flex items-center space-x-1"
+                  onClick={() => openProtectedAttachment(att)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-civic-400 border border-slate-800 inline-flex items-center space-x-1 cursor-pointer"
                 >
                   <span>Attachment #{idx + 1}</span>
-                </a>
+                </button>
               ))}
             </div>
           </div>
@@ -282,15 +399,14 @@ export const AdminComplaintDetail = () => {
             {complaint.resolution_evidence && complaint.resolution_evidence.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {complaint.resolution_evidence.map((ev, idx) => (
-                  <a
+                  <button
+                    type="button"
                     key={idx}
-                    href={`/${ev}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 border border-emerald-800/60"
+                    onClick={() => openProtectedAttachment(ev)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 border border-emerald-800/60 cursor-pointer"
                   >
                     Resolution Evidence #{idx + 1}
-                  </a>
+                  </button>
                 ))}
               </div>
             )}
@@ -306,30 +422,315 @@ export const AdminComplaintDetail = () => {
         departments={departments}
       />
 
-      {/* Department Assignment Section */}
+      {/* Department Assignment & Super Admin Assessment Section */}
       <div className="glass-panel p-5 rounded-2xl border border-slate-800 space-y-4">
-        <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-          <Building2 className="w-4 h-4 text-indigo-400" />
-          <span>Department Dispatch & Work Assignment</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+            <Building2 className="w-4 h-4 text-indigo-400" />
+            <span>Department Dispatch &amp; Super Admin Assessment</span>
+          </h3>
+          <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+            {complaint.auto_routed && (
+              <span className="px-2 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-800 font-bold">
+                AI AUTO-ROUTED ({complaint.auto_routed_urgency_tier || 'URGENT'})
+              </span>
+            )}
+            {complaint.predicted_department && (
+              <span className="px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
+                AI Predicted: {complaint.predicted_department}
+              </span>
+            )}
+            {complaint.admin_assessment_status && (
+              <span className="px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-800">
+                Assessment: {complaint.admin_assessment_status.replace(/_/g, ' ')}
+              </span>
+            )}
+          </div>
+        </div>
 
-        <form onSubmit={handleAssignDepartment} className="flex flex-col sm:flex-row gap-3 text-xs">
-          <select
-            value={selectedDeptId}
-            onChange={(e) => setSelectedDeptId(e.target.value)}
-            className="flex-1 bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none"
-          >
-            <option value="">-- Select Municipal Department --</option>
-            {departments.map((d) => (
-              <option key={d.id || d._id} value={d.id || d._id}>
-                {d.department_name} ({d.department_email})
-              </option>
+        <form onSubmit={handleAssignDepartment} className="space-y-3 text-xs">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { key: 'PRIMARY_ONLY', label: 'Primary Department Only' },
+              { key: 'SHARED', label: 'Assign to Both Departments (Shared Complaint)' },
+              { key: 'SEQUENTIAL', label: 'Sequential Assignment (Stage 1 -> Stage 2)' },
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setAssignMode(m.key)}
+                className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
+                  assignMode === m.key
+                    ? 'bg-civic-600 text-white border-civic-500'
+                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                {m.label}
+              </button>
             ))}
-          </select>
+          </div>
 
-          <Button type="submit" variant="primary" size="sm" loading={assigning} disabled={!selectedDeptId}>
-            <Send className="w-3.5 h-3.5 mr-1.5" />
-            {complaint.assigned_department_id ? 'Reassign Department' : 'Assign Department'}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <select
+              value={selectedDeptId}
+              onChange={(e) => setSelectedDeptId(e.target.value)}
+              className="sm:col-span-4 bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none"
+            >
+              <option value="">-- Primary Department --</option>
+              {departments.map((d) => (
+                <option key={d.id || d._id} value={d.id || d._id}>
+                  {d.department_name} ({d.department_email})
+                </option>
+              ))}
+            </select>
+
+            {assignMode !== 'PRIMARY_ONLY' && (
+              <select
+                value={selectedSecDeptId}
+                onChange={(e) => setSelectedSecDeptId(e.target.value)}
+                className="sm:col-span-4 bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none"
+              >
+                <option value="">-- Secondary Department --</option>
+                {departments.map((d) => (
+                  <option key={d.id || d._id} value={d.id || d._id}>
+                    {d.department_name} ({d.department_email})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <input
+              type="text"
+              value={reassignReason}
+              onChange={(e) => setReassignReason(e.target.value)}
+              placeholder={complaint.assigned_department_id ? 'Assignment / reassignment reason (audit trail)...' : 'Assignment note (optional)...'}
+              className={`${assignMode === 'PRIMARY_ONLY' ? 'sm:col-span-5' : 'sm:col-span-4'} bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none`}
+            />
+
+            <Button type="submit" variant="primary" size="sm" loading={assigning} disabled={!selectedDeptId} className="sm:col-span-3">
+              <Send className="w-3.5 h-3.5 mr-1.5" />
+              {assignMode === 'SHARED'
+                ? 'Assign Shared'
+                : assignMode === 'SEQUENTIAL'
+                ? 'Assign Sequential'
+                : complaint.assigned_department_id
+                ? (String(selectedDeptId) === String(complaint.assigned_department_id) ? 'Confirm Assessment' : 'Reassign Department')
+                : 'Assign Department'}
+            </Button>
+          </div>
+        </form>
+
+        {/* Independent Departmental Tasks Board */}
+        {Array.isArray(complaint.tasks) && complaint.tasks.length > 0 && (
+          <div className="pt-3 border-t border-slate-800 space-y-2.5">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Independent Departmental Tasks ({complaint.tasks.length})
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {complaint.tasks.map((t) => (
+                <div key={t.task_id} className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-white">{t.department_name}</span>
+                    <StatusBadge status={t.status} />
+                  </div>
+                  <div className="text-[11px] text-slate-400 font-mono">
+                    {t.task_id} · Role: {t.task_role} · Strategy: {t.routing_strategy}
+                  </div>
+                  {t.overdue_escalated && (
+                    <div className="text-[11px] font-bold text-rose-400">ACKNOWLEDGEMENT OVERDUE ESCALATED</div>
+                  )}
+                  {t.rejection_reason && (
+                    <div className="text-[11px] text-rose-300">Rejection: {t.rejection_reason}</div>
+                  )}
+                  {t.completion_report?.work_summary && (
+                    <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 text-[11px]">
+                      <strong>Completion Report:</strong> {t.completion_report.work_summary}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Workflow B: Sequential Primary Review Actions */}
+        {complaint.routing_strategy === 'SEQUENTIAL' && complaint.sequential_stage === 'PRIMARY_COMPLETED_AWAITING_ADMIN' && (
+          <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-700/60 space-y-3 text-xs">
+            <div className="font-bold text-amber-300">
+              Sequential Stage 1 Complete &mdash; Super Admin Review Required
+            </div>
+            <input
+              type="text"
+              value={seqActionReason}
+              onChange={(e) => setSeqActionReason(e.target.value)}
+              placeholder="Reason / instructions (required to complete without secondary or return for rework)..."
+              className="w-full bg-slate-950 text-slate-100 p-2.5 rounded-xl border border-slate-800 outline-none"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="primary" size="sm" loading={seqActing} onClick={() => handleSequentialDecision('TRANSFER_TO_SECONDARY')}>
+                Option 1: Transfer to Secondary Department
+              </Button>
+              <Button type="button" variant="success" size="sm" loading={seqActing} onClick={() => handleSequentialDecision('COMPLETE_WITHOUT_SECONDARY')}>
+                Option 2: Complete Without Secondary
+              </Button>
+              <Button type="button" variant="danger" size="sm" loading={seqActing} onClick={() => handleSequentialDecision('RETURN_TO_PRIMARY')}>
+                Option 3: Return for Primary Rework
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Final Resolution Super Admin Approval Panel */}
+        {complaint.status === 'AWAITING_SUPER_ADMIN_REVIEW' && complaint.sequential_stage !== 'PRIMARY_COMPLETED_AWAITING_ADMIN' && (
+          <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-700/60 space-y-3 text-xs">
+            <div className="font-bold text-emerald-300">
+              All Required Departmental Work Submitted &mdash; Final Super Admin Resolution Review
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={finalResNotes}
+                onChange={(e) => setFinalResNotes(e.target.value)}
+                placeholder="Final citizen resolution summary (optional)..."
+                className="bg-slate-950 text-slate-100 p-2.5 rounded-xl border border-slate-800 outline-none"
+              />
+              <input
+                type="text"
+                value={finalReworkReason}
+                onChange={(e) => setFinalReworkReason(e.target.value)}
+                placeholder="Rework reason (only if returning to department)..."
+                className="bg-slate-950 text-slate-100 p-2.5 rounded-xl border border-slate-800 outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="success" size="sm" loading={finalActing} onClick={() => handleFinalReview(true)}>
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Authorize Final Resolution
+              </Button>
+              <Button type="button" variant="danger" size="sm" loading={finalActing} onClick={() => handleFinalReview(false)}>
+                Return for Additional Work
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Low/Medium Pending Reroute Request Approval */}
+        {complaint.reroute_request_status === 'PENDING_ADMIN_APPROVAL' && complaint.pending_reroute_request && (
+          <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-700/60 space-y-2.5 text-xs">
+            <div className="font-bold text-indigo-300">
+              Pending Department Reroute Request ({complaint.pending_reroute_request.from_department_name} &rarr; {complaint.pending_reroute_request.suggested_department_name})
+            </div>
+            <div className="text-slate-300">Reason: {complaint.pending_reroute_request.reason}</div>
+            <div className="flex gap-2">
+              <Button type="button" variant="success" size="sm" onClick={() => handleRerouteDecision(true)}>
+                Approve Transfer
+              </Button>
+              <Button type="button" variant="danger" size="sm" onClick={() => handleRerouteDecision(false)}>
+                Reject &amp; Retain Current Dept
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {(complaint.assignment_history || []).length > 0 && (
+          <div className="pt-3 border-t border-slate-800 space-y-2">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Routing &amp; Assignment Audit History ({complaint.assignment_history.length})
+            </div>
+            <div className="space-y-1.5">
+              {complaint.assignment_history.map((ah, idx) => (
+                <div key={idx} className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-slate-200">
+                      <span className="font-mono text-civic-400 mr-1.5">{ah.assignment_type}</span>
+                      {ah.previous_department ? `${ah.previous_department} → ` : ''}
+                      {ah.assigned_department}
+                    </div>
+                    <div className="text-slate-400">
+                      AI Predicted: {ah.original_predicted_department || 'N/A'} | Urgency: {ah.detected_urgency || 'N/A'}
+                      {ah.reason ? ` | Reason: ${ah.reason}` : ''}
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {ah.timestamp ? new Date(ah.timestamp).toLocaleString() : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(complaint.handover_status === 'Acknowledgement Overdue' || complaint.handover_status === 'Reassignment Required') && (
+          <div className="p-3.5 rounded-2xl bg-rose-950/50 border border-rose-700 text-xs text-rose-200 space-y-1">
+            <div className="font-bold uppercase tracking-wider text-rose-300">
+              Super Admin Intervention Required: {complaint.handover_status}
+            </div>
+            <div>
+              Original department ({complaint.department}) retains active responsibility until reassigned.
+              {complaint.last_handover_rejection?.reason && ` Rejection Reason: ${complaint.last_handover_rejection.reason}`}
+            </div>
+          </div>
+        )}
+
+        {(complaint.handover_history || []).length > 0 && (
+          <div className="pt-3 border-t border-slate-800 space-y-2">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Critical Handover Audit Trail ({complaint.handover_history.length})
+            </div>
+            <div className="space-y-1.5">
+              {complaint.handover_history.map((hh, idx) => (
+                <div key={idx} className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-civic-400">{hh.event}</span>
+                      <HandoverBadge status={hh.handover_status} />
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {hh.timestamp ? new Date(hh.timestamp).toLocaleString() : ''}
+                    </span>
+                  </div>
+                  <div className="text-slate-200">
+                    {hh.original_department} &rarr; {hh.proposed_receiving_department}
+                    {hh.reason ? ` | Reason: ${hh.reason}` : ''}
+                  </div>
+                  {(hh.rejection_reason || hh.super_admin_intervention || hh.acknowledged_by) && (
+                    <div className="text-slate-400">
+                      {hh.acknowledged_by && `Acknowledged By: ${hh.acknowledged_by} `}
+                      {hh.rejection_reason && `Rejection: ${hh.rejection_reason} `}
+                      {hh.super_admin_intervention && `Admin Intervention: ${hh.super_admin_intervention}`}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleAdminStatusUpdate} className="pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+          <select
+            value={adminTargetStatus}
+            onChange={(e) => setAdminTargetStatus(e.target.value)}
+            className="bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none"
+          >
+            <option value="SUBMITTED">Submitted</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="ACCEPTED">Accepted</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="ON_HOLD">On Hold</option>
+            <option value="RESOLVED">Resolved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="REOPENED">Reopened</option>
+            <option value="CLOSED">Closed</option>
+          </select>
+          <input
+            type="text"
+            value={adminStatusRemarks}
+            onChange={(e) => setAdminStatusRemarks(e.target.value)}
+            placeholder="Status remarks / rejection or reopen reason..."
+            className="sm:col-span-2 bg-slate-950 text-slate-200 p-2.5 rounded-xl border border-slate-800 outline-none"
+          />
+          <Button type="submit" variant="secondary" size="sm" loading={updatingAdminStatus}>
+            Update Status
           </Button>
         </form>
       </div>

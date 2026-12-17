@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { getDepartmentTheme } from '../../config/departmentThemes';
+import { DepartmentWatermark } from '../../components/ui/DepartmentWatermark';
+import { useTheme } from '../../context/ThemeContext';
 import { StatusBadge, SeverityBadge, PriorityBadge } from '../../components/ui/Badge';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -39,6 +42,7 @@ const shortDeptName = (name = '') =>
     .replace(' & Parks', '');
 
 const CustomChartTooltip = ({ active, payload, label }) => {
+  const { isLight } = useTheme();
   if (!active || !payload || payload.length === 0) return null;
   const nonZero = payload.filter((p) => Number(p.value) > 0);
   const items = nonZero.length > 0 ? nonZero : payload;
@@ -46,8 +50,18 @@ const CustomChartTooltip = ({ active, payload, label }) => {
   const total = items.reduce((acc, p) => acc + (Number(p.value) || 0), 0);
 
   return (
-    <div className="bg-slate-950/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl px-3.5 py-2.5 shadow-2xl shadow-black/60 text-xs min-w-[180px]">
-      <div className="font-bold text-white border-b border-slate-800 pb-1.5 mb-2 flex items-center justify-between gap-3">
+    <div
+      className={`backdrop-blur-xl border rounded-2xl px-3.5 py-2.5 shadow-2xl text-xs min-w-[180px] ${
+        isLight
+          ? 'bg-white/95 border-slate-300 text-slate-800 shadow-slate-900/15'
+          : 'bg-slate-950/95 border-slate-700/80 text-white shadow-black/60'
+      }`}
+    >
+      <div
+        className={`font-bold border-b pb-1.5 mb-2 flex items-center justify-between gap-3 ${
+          isLight ? 'text-slate-900 border-slate-200' : 'text-white border-slate-800'
+        }`}
+      >
         <span className="truncate max-w-[200px]">{fullLabel}</span>
         {items.length > 1 && <span className="font-mono text-civic-400">Total: {total}</span>}
       </div>
@@ -59,9 +73,11 @@ const CustomChartTooltip = ({ active, payload, label }) => {
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: entry.color || entry.payload?.fill || '#38bdf8' }}
               />
-              <span className="text-slate-300">{String(entry.name).replace('_', ' ')}</span>
+              <span className={isLight ? 'text-slate-600' : 'text-slate-300'}>
+                {String(entry.name).replace('_', ' ')}
+              </span>
             </div>
-            <span className="font-mono font-bold text-white">{entry.value}</span>
+            <span className={`font-mono font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{entry.value}</span>
           </div>
         ))}
       </div>
@@ -70,6 +86,7 @@ const CustomChartTooltip = ({ active, payload, label }) => {
 };
 
 export const DepartmentInsights = () => {
+  const { colorMode, isLight } = useTheme();
   const [data, setData] = useState(null);
   const [selectedDept, setSelectedDept] = useState('ALL');
   const [loading, setLoading] = useState(true);
@@ -136,17 +153,54 @@ export const DepartmentInsights = () => {
   }, 0);
   const criticalPct = totalCount > 0 ? Math.round((criticalHighCount / totalCount) * 100) : 0;
   const resolvedPct = totalCount > 0 ? Math.round((resolvedCount / totalCount) * 100) : 0;
+  const activeDeptTheme = selectedDept !== 'ALL' ? getDepartmentTheme(selectedDept) : null;
+  const activeCatPalette = activeDeptTheme ? activeDeptTheme.chartPalette : CAT_COLORS;
+  const gridStroke = isLight ? '#e2e8f0' : '#1e293b';
+  const tickFill = isLight ? '#4B5563' : '#CBD5E1';
+  const labelFill = isLight ? '#1F2937' : '#F9FAFB';
+  const pieStroke = isLight ? '#ffffff' : '#0f172a';
 
   return (
-    <div className="space-y-6">
+    <div className="relative">
+      {activeDeptTheme && <DepartmentWatermark department={activeDeptTheme.name} colorMode={colorMode} />}
+      <div className="relative z-10 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl p-5 border transition-all duration-300"
+        style={
+          activeDeptTheme
+            ? {
+                background: (isLight ? activeDeptTheme.light : activeDeptTheme.dark).headerGradient,
+                borderColor: `rgba(${activeDeptTheme.primaryRgb}, 0.45)`,
+              }
+            : {
+                backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(15, 23, 42, 0.55)',
+                borderColor: isLight ? '#cbd5e1' : '#1e293b',
+              }
+        }
+      >
         <div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
-            <span>Department-Wise Complaints &amp; Insights</span>
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Click any department pill or chart bar to focus on its categories, severity profile, and resolution status
+          <div className="flex flex-wrap items-center gap-2">
+            {activeDeptTheme && (
+              <span
+                className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border"
+                style={{
+                  backgroundColor: (isLight ? activeDeptTheme.light : activeDeptTheme.dark).badgeBg,
+                  color: (isLight ? activeDeptTheme.light : activeDeptTheme.dark).badgeText,
+                  borderColor: `rgba(${activeDeptTheme.primaryRgb}, 0.4)`,
+                }}
+              >
+                {activeDeptTheme.unitLabel}
+              </span>
+            )}
+            <h2 className="text-2xl font-extrabold text-white tracking-tight flex items-center space-x-2">
+              <span>
+                {activeDeptTheme ? `${activeDeptTheme.name} — Insights` : 'Department-Wise Complaints & Insights'}
+              </span>
+            </h2>
+          </div>
+          <p className="text-xs text-slate-300 mt-1">
+            Click any department pill or chart bar to dynamically focus its categories, severity profile, and theme
           </p>
         </div>
 
@@ -165,37 +219,70 @@ export const DepartmentInsights = () => {
           onClick={() => setSelectedDept('ALL')}
           className={`px-3.5 py-1.5 rounded-xl font-semibold transition ${
             selectedDept === 'ALL'
-              ? 'bg-gradient-to-r from-civic-600 to-indigo-600 text-white shadow-lg shadow-civic-950/60'
+              ? 'bg-civic-600 text-white shadow-lg shadow-civic-950/60'
               : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
           }`}
         >
           All Departments ({departments.length})
         </button>
-        {departments.map((d) => (
-          <button
-            key={d.department}
-            onClick={() => setSelectedDept(selectedDept === d.department ? 'ALL' : d.department)}
-            className={`px-3 py-1.5 rounded-xl font-medium transition ${
-              selectedDept === d.department
-                ? 'bg-gradient-to-r from-civic-600 to-indigo-600 text-white font-semibold shadow-lg shadow-civic-950/60'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-            }`}
-          >
-            {d.department} <span className="font-mono opacity-80">({d.total})</span>
-          </button>
-        ))}
+        {departments.map((d) => {
+          const dTheme = getDepartmentTheme(d.department);
+          const isSelected = selectedDept === d.department;
+          return (
+            <button
+              key={d.department}
+              onClick={() => setSelectedDept(isSelected ? 'ALL' : d.department)}
+              className="px-3 py-1.5 rounded-xl font-medium transition inline-flex items-center gap-2 border"
+              style={
+                isSelected
+                  ? {
+                      backgroundColor: dTheme.primary,
+                      color: dTheme.onPrimary,
+                      borderColor: dTheme.primary,
+                      fontWeight: 700,
+                      boxShadow: `0 8px 20px -6px rgba(${dTheme.primaryRgb}, 0.65)`,
+                    }
+                  : {
+                      backgroundColor: isLight ? '#ffffff' : '#0f172a',
+                      color: isLight ? '#1e293b' : '#cbd5e1',
+                      borderColor: `rgba(${dTheme.primaryRgb}, 0.35)`,
+                    }
+              }
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: isSelected ? dTheme.onPrimary : dTheme.primary }}
+              />
+              <span>{d.department}</span>
+              <span className="font-mono opacity-80">({d.total})</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Attention-Grabbing KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="glass-card p-5 rounded-2xl border border-slate-800 border-t-2 border-t-sky-500/80 relative overflow-hidden">
-          <div className="absolute -right-4 -top-4 w-20 h-20 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
+        <div
+          className="glass-card p-5 rounded-2xl border border-slate-800 border-t-2 relative overflow-hidden transition-colors"
+          style={{
+            borderTopColor: activeDeptTheme ? activeDeptTheme.primary : '#0ea5e9',
+          }}
+        >
+          <div
+            className="absolute -right-4 -top-4 w-20 h-20 rounded-full blur-2xl pointer-events-none"
+            style={{
+              backgroundColor: activeDeptTheme ? `rgba(${activeDeptTheme.primaryRgb}, 0.18)` : 'rgba(14, 165, 233, 0.1)',
+            }}
+          />
           <div className="text-xs text-slate-400 mb-1 flex items-center justify-between">
             <span>Total Complaints</span>
-            <Layers className="w-4 h-4 text-sky-400" />
+            <Layers
+              className="w-4 h-4"
+              style={{ color: activeDeptTheme ? activeDeptTheme.accent : '#38bdf8' }}
+            />
           </div>
           <div className="text-3xl font-extrabold text-white font-mono">{totalCount}</div>
-          <div className="text-[11px] text-slate-500 mt-1">{visibleDepartments.length} department(s)</div>
+          <div className="text-[11px] text-slate-400 mt-1">{visibleDepartments.length} department(s)</div>
         </div>
 
         <div className="glass-card p-5 rounded-2xl border border-slate-800 border-t-2 border-t-rose-500/80 relative overflow-hidden">
@@ -271,16 +358,16 @@ export const DepartmentInsights = () => {
                     <stop offset="100%" stopColor="#6ee7b7" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                <XAxis type="number" stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
-                <YAxis type="category" dataKey="shortName" width={115} stroke="#94a3b8" tick={{ fontSize: 11, fill: '#cbd5e1' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
+                <XAxis type="number" stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
+                <YAxis type="category" dataKey="shortName" width={115} stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} />
                 <Tooltip content={<CustomChartTooltip />} cursor={{ fill: 'rgba(56, 189, 248, 0.06)' }} />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                 <Bar dataKey="CRITICAL" stackId="sev" fill="url(#gradCritical)" animationDuration={700} className="cursor-pointer" />
                 <Bar dataKey="HIGH" stackId="sev" fill="url(#gradHigh)" animationDuration={700} className="cursor-pointer" />
                 <Bar dataKey="MEDIUM" stackId="sev" fill="url(#gradMedium)" animationDuration={700} className="cursor-pointer" />
                 <Bar dataKey="LOW" stackId="sev" fill="url(#gradLow)" radius={[0, 6, 6, 0]} animationDuration={700} className="cursor-pointer">
-                  <LabelList dataKey="total" position="right" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                  <LabelList dataKey="total" position="right" fill={labelFill} fontSize={11} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -309,9 +396,9 @@ export const DepartmentInsights = () => {
                   if (dept) setSelectedDept(selectedDept === dept ? 'ALL' : dept);
                 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                <XAxis type="number" stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
-                <YAxis type="category" dataKey="shortName" width={115} stroke="#94a3b8" tick={{ fontSize: 11, fill: '#cbd5e1' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
+                <XAxis type="number" stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
+                <YAxis type="category" dataKey="shortName" width={115} stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} />
                 <Tooltip content={<CustomChartTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.06)' }} />
                 <Legend wrapperStyle={{ fontSize: '10px', paddingTop: '8px' }} />
                 {Object.keys(STATUS_COLORS).map((st, idx, arr) => (
@@ -326,7 +413,7 @@ export const DepartmentInsights = () => {
                     className="cursor-pointer"
                   >
                     {idx === arr.length - 1 && (
-                      <LabelList dataKey="total" position="right" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                      <LabelList dataKey="total" position="right" fill={labelFill} fontSize={11} fontWeight={700} />
                     )}
                   </Bar>
                 ))}
@@ -352,15 +439,15 @@ export const DepartmentInsights = () => {
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={categoryChartData} layout="vertical" margin={{ top: 5, right: 32, left: 10, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                  <XAxis type="number" stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" width={135} stroke="#94a3b8" tick={{ fontSize: 11, fill: '#cbd5e1' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
+                  <XAxis type="number" stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
+                  <YAxis type="category" dataKey="name" width={135} stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} />
                   <Tooltip content={<CustomChartTooltip />} cursor={{ fill: 'rgba(192, 132, 252, 0.08)' }} />
                   <Bar dataKey="value" name="Complaints" radius={[0, 8, 8, 0]} barSize={22} animationDuration={700}>
                     {categoryChartData.map((_, idx) => (
-                      <Cell key={idx} fill={CAT_COLORS[idx % CAT_COLORS.length]} />
+                      <Cell key={idx} fill={activeCatPalette[idx % activeCatPalette.length]} />
                     ))}
-                    <LabelList dataKey="value" position="right" fill="#f8fafc" fontSize={11} fontWeight={700} />
+                    <LabelList dataKey="value" position="right" fill={labelFill} fontSize={11} fontWeight={700} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -372,10 +459,16 @@ export const DepartmentInsights = () => {
         <div className="glass-panel p-6 rounded-3xl border border-slate-800 shadow-xl shadow-black/20">
           <div className="flex items-center justify-between mb-1">
             <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-              <span className="w-2 h-2 rounded-full bg-indigo-400" />
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: activeDeptTheme ? activeDeptTheme.accent : '#38bdf8' }}
+              />
               <span>Severity &amp; Status Share {selectedDept === 'ALL' ? '(Overall)' : `(${shortDeptName(selectedDept)})`}</span>
             </h3>
-            <Building2 className="w-4 h-4 text-indigo-400" />
+            <Building2
+              className="w-4 h-4"
+              style={{ color: activeDeptTheme ? activeDeptTheme.accent : '#38bdf8' }}
+            />
           </div>
           <p className="text-[11px] text-slate-400 mb-4">Proportional risk and status split with live counts</p>
 
@@ -399,7 +492,7 @@ export const DepartmentInsights = () => {
                       innerRadius={44}
                       outerRadius={68}
                       paddingAngle={4}
-                      stroke="#0f172a"
+                      stroke={pieStroke}
                       strokeWidth={2}
                       dataKey="value"
                       animationDuration={700}
@@ -430,7 +523,7 @@ export const DepartmentInsights = () => {
                       innerRadius={44}
                       outerRadius={68}
                       paddingAngle={4}
-                      stroke="#0f172a"
+                      stroke={pieStroke}
                       strokeWidth={2}
                       dataKey="value"
                       animationDuration={700}
@@ -451,44 +544,69 @@ export const DepartmentInsights = () => {
 
       {/* Department-Wise Complaints Breakdown */}
       <div className="space-y-5">
-        {visibleDepartments.map((dept) => (
-          <div key={dept.department} className="glass-panel rounded-3xl border border-slate-800 overflow-hidden">
-            <div className="p-5 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/50">
-              <div className="flex items-center space-x-2.5">
-                <Building2 className="w-5 h-5 text-civic-400" />
-                <div>
-                  <h3 className="text-base font-bold text-white">{dept.department}</h3>
-                  <div className="flex flex-wrap gap-1.5 mt-1">
-                    {(dept.by_category || []).length === 0 ? (
-                      <span className="text-[11px] text-slate-500">No categories yet</span>
-                    ) : (
-                      dept.by_category.map((cat) => (
-                        <span
-                          key={cat.name}
-                          className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300"
-                        >
-                          {cat.name}: {cat.value}
-                        </span>
-                      ))
-                    )}
+        {visibleDepartments.map((dept) => {
+          const deptTheme = getDepartmentTheme(dept.department);
+          return (
+            <div
+              key={dept.department}
+              className="glass-panel rounded-3xl border overflow-hidden transition-colors"
+              style={{ borderColor: `rgba(${deptTheme.primaryRgb}, 0.35)` }}
+            >
+              <div
+                className="p-5 border-b flex flex-col md:flex-row md:items-center justify-between gap-3"
+                style={{
+                  background: (isLight ? deptTheme.light : deptTheme.dark).headerGradient,
+                  borderColor: `rgba(${deptTheme.primaryRgb}, 0.25)`,
+                }}
+              >
+                <div className="flex items-center space-x-3">
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+                    style={{ backgroundColor: deptTheme.primary, color: deptTheme.onPrimary }}
+                  >
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">{dept.department}</h3>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {(dept.by_category || []).length === 0 ? (
+                        <span className="text-[11px] text-slate-400">No categories yet</span>
+                      ) : (
+                        dept.by_category.map((cat) => (
+                          <span
+                            key={cat.name}
+                            className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950/90 border text-slate-200"
+                            style={{ borderColor: `rgba(${deptTheme.primaryRgb}, 0.3)` }}
+                          >
+                            {cat.name}: {cat.value}
+                          </span>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-white font-bold">
-                  Total: {dept.total}
-                </span>
-                {(dept.by_status || []).filter((s) => s.value > 0).map((s) => (
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
                   <span
-                    key={s.name}
-                    className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300"
+                    className="px-2.5 py-1 rounded-lg font-bold border"
+                    style={{
+                      backgroundColor: deptTheme.primary,
+                      color: deptTheme.onPrimary,
+                      borderColor: deptTheme.primary,
+                    }}
                   >
-                    {s.name.replace('_', ' ')}: {s.value}
+                    Total: {dept.total}
                   </span>
-                ))}
+                  {(dept.by_status || []).filter((s) => s.value > 0).map((s) => (
+                    <span
+                      key={s.name}
+                      className="px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-800 text-slate-300"
+                    >
+                      {s.name.replace('_', ' ')}: {s.value}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
 
             {dept.complaints.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
@@ -539,12 +657,14 @@ export const DepartmentInsights = () => {
                         </td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       </div>
     </div>
   );

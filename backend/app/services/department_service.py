@@ -23,14 +23,20 @@ class DepartmentService:
 
         for dept in departments:
             dept_id_str = str(dept["_id"])
+            dept_ownership = {
+                "$or": [
+                    {"assigned_department_id": dept_id_str},
+                    {"shared_department_ids": dept_id_str},
+                ]
+            }
             active_count = db.complaints.count_documents({
-                "assigned_department_id": dept_id_str,
-                "status": {"$in": ["ASSIGNED", "ACCEPTED", "IN_PROGRESS", "ON_HOLD"]},
+                **dept_ownership,
+                "status": {"$in": ["ASSIGNED", "ACCEPTED", "IN_PROGRESS", "ON_HOLD", "AWAITING_SUPER_ADMIN_REVIEW"]},
                 "is_training_data": False,
                 "record_type": "LIVE"
             })
             resolved_count = db.complaints.count_documents({
-                "assigned_department_id": dept_id_str,
+                **dept_ownership,
                 "status": "RESOLVED",
                 "is_training_data": False,
                 "record_type": "LIVE"
@@ -97,6 +103,9 @@ class DepartmentService:
             "role": "DEPARTMENT",
             "description": (description or "").strip(),
             "active": True,
+            "account_status": "ACTIVE",
+            "token_version": 0,
+            "last_login": None,
             "created_at": now,
             "updated_at": now
         }
@@ -140,12 +149,42 @@ class DepartmentService:
             clean_updates["username"] = clean_updates["username"].strip().lower()
         if "description" in clean_updates and isinstance(clean_updates["description"], str):
             clean_updates["description"] = clean_updates["description"].strip()
-        clean_updates["updated_at"] = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        clean_updates["updated_at"] = now
+        inc_fields = {}
+
+        from backend.app.services.account_service import AccountService, normalize_account_status
+        prev_status = normalize_account_status(old_dept)
+        if "active" in clean_updates:
+            want_active = bool(clean_updates["active"])
+            if want_active:
+                if prev_status == "DELETED":
+                    raise ValueError("Deleted department accounts cannot be reactivated.")
+                clean_updates["account_status"] = "ACTIVE"
+                clean_updates["reactivated_at"] = now
+                clean_updates["reactivated_by"] = str(admin_id) if admin_id else "SUPER_ADMIN"
+                inc_fields["token_version"] = 1
+            else:
+                clean_updates["account_status"] = "INACTIVE"
+                clean_updates["deactivated_at"] = now
+                clean_updates["deactivated_by"] = str(admin_id) if admin_id else "SUPER_ADMIN"
+                clean_updates["tokens_revoked_before"] = now
+                inc_fields["token_version"] = 1
+
+        update_op = {"$set": clean_updates}
+        if inc_fields:
+            update_op["$inc"] = inc_fields
 
         try:
-            db.departments.update_one({"_id": obj_id}, {"$set": clean_updates})
+            db.departments.update_one({"_id": obj_id}, update_op)
         except DuplicateKeyError:
             raise ValueError("Department with this name, email, or username already exists.")
+
+        if "active" in clean_updates:
+            AccountService.revoke_all_user_sessions(
+                user_id=str(dept_id),
+                reason="DEPARTMENT_ACTIVATED_NO_OLD_RESTORE" if clean_updates["active"] else "DEPARTMENT_DEACTIVATED",
+            )
 
         log_audit(
             action="DEPARTMENT_UPDATED",

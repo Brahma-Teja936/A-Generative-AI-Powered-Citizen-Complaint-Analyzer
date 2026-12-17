@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
-import { StatusBadge, SeverityBadge, PriorityBadge, UrgencyBadge } from '../../components/ui/Badge';
+import { StatusBadge, SeverityBadge, PriorityBadge, UrgencyBadge, HandoverBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Search, Filter, ArrowRight, RefreshCw, Eye, Trash2 } from 'lucide-react';
 
 export const AdminComplaints = () => {
+  const [searchParams] = useSearchParams();
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -13,6 +14,7 @@ export const AdminComplaints = () => {
   const [severity, setSeverity] = useState('ALL');
   const [priority, setPriority] = useState('ALL');
   const [department, setDepartment] = useState('ALL');
+  const [queue, setQueue] = useState(() => (searchParams.get('queue') || 'ALL').toUpperCase());
   const [departmentsList, setDepartmentsList] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -32,6 +34,7 @@ export const AdminComplaints = () => {
         severity,
         priority,
         department,
+        queue,
         search
       });
       const res = await api.get(`/admin/complaints?${params.toString()}`);
@@ -59,7 +62,7 @@ export const AdminComplaints = () => {
 
   useEffect(() => {
     fetchComplaints();
-  }, [page, status, severity, priority, department]);
+  }, [page, status, severity, priority, department, queue]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -80,6 +83,31 @@ export const AdminComplaints = () => {
           <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
           Refresh
         </Button>
+      </div>
+
+      {/* Workflow Queues */}
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        {[
+          { key: 'ALL', label: 'All Complaints' },
+          { key: 'PENDING_ASSIGNMENT', label: 'Pending Assignments' },
+          { key: 'EMERGENCY_REVIEW', label: 'Emergency Review' },
+          { key: 'SHARED', label: 'Shared Complaints' },
+          { key: 'AWAITING_REVIEW', label: 'Awaiting Super Admin Review' },
+          { key: 'TRANSFERS', label: 'Department Transfers' },
+        ].map((q) => (
+          <button
+            key={q.key}
+            type="button"
+            onClick={() => { setQueue(q.key); setPage(1); }}
+            className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
+              queue === q.key
+                ? 'bg-civic-600 text-white border-civic-500 shadow'
+                : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            {q.label}
+          </button>
+        ))}
       </div>
 
       {/* Search & Filters */}
@@ -212,6 +240,26 @@ export const AdminComplaints = () => {
                     <td className="p-3.5 whitespace-nowrap">
                       <div className="font-medium text-slate-200">{c.department || 'Unassigned'}</div>
                       <div className="text-[10px] text-slate-500">{c.category}</div>
+                      {c.routing_strategy && c.routing_strategy !== 'PRIMARY_ONLY' && (
+                        <span className="inline-block mt-1 mr-1 text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-800">
+                          {c.routing_strategy}
+                        </span>
+                      )}
+                      {c.emergency_review_required && (
+                        <span className="inline-block mt-1 mr-1 text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700">
+                          EMERGENCY REVIEW
+                        </span>
+                      )}
+                      {c.auto_routed && (
+                        <span className="inline-block mt-1 text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-indigo-950/60 text-indigo-300 border border-indigo-800">
+                          AI Auto-Routed
+                        </span>
+                      )}
+                      {c.handover_status && (
+                        <div className="mt-1">
+                          <HandoverBadge status={c.handover_status} />
+                        </div>
+                      )}
                     </td>
                     <td className="p-3.5 whitespace-nowrap space-y-1">
                       <div><SeverityBadge severity={c.severity} /></div>

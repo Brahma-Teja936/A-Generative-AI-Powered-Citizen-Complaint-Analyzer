@@ -118,6 +118,16 @@ export const AIAnalysisReport = ({
           </div>
         </div>
 
+        {/* Translation Uncertainty Warning */}
+        {(ai.translation_review_required || complaint?.translation_metadata?.review_required || complaint?.uncertainty_flags?.translation_uncertain) && (
+          <div className="mt-4 p-3 rounded-xl bg-rose-950/40 border border-rose-700/60 flex items-center space-x-2 text-xs text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+            <span>
+              <strong>Translation Review Flagged:</strong> English translation confidence is low or unavailable. Inspect original language text ({(complaint?.original_language || 'unknown').toUpperCase()}) directly before routing.
+            </span>
+          </div>
+        )}
+
         {/* Low Confidence Warning */}
         {ai.is_low_confidence && (
           <div className="mt-4 p-3 rounded-xl bg-amber-950/40 border border-amber-800/60 flex items-center space-x-2 text-xs text-amber-300">
@@ -137,15 +147,37 @@ export const AIAnalysisReport = ({
           </div>
         )}
 
-        {/* AI Executive Summary */}
-        <div className="mt-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800/80">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center space-x-1.5">
-            <FileText className="w-3.5 h-3.5 text-civic-400" />
-            <span>AI Executive Summary</span>
+        {/* AI Executive Summary & Departmental Responsibilities */}
+        <div className="mt-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2.5">
+          <div>
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center space-x-1.5">
+              <FileText className="w-3.5 h-3.5 text-civic-400" />
+              <span>AI Executive Summary</span>
+            </div>
+            <p className="text-sm text-slate-200 leading-relaxed">
+              {ai.ai_summary || complaint.translated_text_en || complaint.original_text}
+            </p>
           </div>
-          <p className="text-sm text-slate-200 leading-relaxed">
-            {ai.ai_summary || complaint.translated_text_en || complaint.original_text}
-          </p>
+          {(ai.primary_department_responsibility || ai.secondary_department_responsibility || ai.relationship_explanation) && (
+            <div className="pt-2.5 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              {ai.primary_department_responsibility && (
+                <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                  <div className="text-[10px] font-semibold text-civic-400 uppercase">
+                    Primary Responsibility ({ai.primary_department || complaint.department})
+                  </div>
+                  <div className="text-slate-300 mt-0.5">{ai.primary_department_responsibility}</div>
+                </div>
+              )}
+              {ai.secondary_department_responsibility && ai.secondary_department && ai.secondary_department !== 'No Secondary Department' && (
+                <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                  <div className="text-[10px] font-semibold text-purple-300 uppercase">
+                    Secondary Responsibility ({ai.secondary_department})
+                  </div>
+                  <div className="text-slate-300 mt-0.5">{ai.secondary_department_responsibility}</div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Core Predictions Grid */}
@@ -153,14 +185,30 @@ export const AIAnalysisReport = ({
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
             <div className="text-slate-400 mb-1">Primary Department</div>
             <div className="font-semibold text-white text-sm">{ai.primary_department || complaint.department || 'Unassigned'}</div>
-            {ai.secondary_department && (
-              <div className="text-[11px] text-purple-300 mt-1 font-mono">Sec: {ai.secondary_department}</div>
+            {ai.primary_department_confidence !== undefined && (
+              <div className="text-[10px] text-civic-300 font-mono mt-0.5">
+                Primary Conf: {(Number(ai.primary_department_confidence) * 100).toFixed(0)}%
+              </div>
+            )}
+            <div className="text-[11px] text-purple-300 mt-1 font-mono">
+              Sec: {ai.secondary_department || 'No Secondary Department'}
+              {ai.secondary_department && ai.secondary_department !== 'No Secondary Department' && ai.secondary_department_confidence
+                ? ` (${(Number(ai.secondary_department_confidence) * 100).toFixed(0)}%)`
+                : ''}
+            </div>
+            {ai.recommended_assignment_strategy && (
+              <div className="text-[10px] text-indigo-300 mt-1 font-mono">
+                Strategy: {ai.recommended_assignment_strategy}
+              </div>
             )}
           </div>
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
-            <div className="text-slate-400 mb-1">Category / Subcategory</div>
+            <div className="text-slate-400 mb-1">Category &amp; Relationship</div>
             <div className="font-semibold text-white">{ai.complaint_category || complaint.category}</div>
             <div className="text-[11px] text-slate-400 font-mono mt-0.5">{ai.subcategory || complaint.subcategory}</div>
+            <div className="mt-1 inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+              {ai.responsibility_relationship || complaint.responsibility_relationship || 'PRIMARY_ONLY'}
+            </div>
           </div>
           <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between">
             <div className="text-slate-400 mb-1">Severity & Priority</div>

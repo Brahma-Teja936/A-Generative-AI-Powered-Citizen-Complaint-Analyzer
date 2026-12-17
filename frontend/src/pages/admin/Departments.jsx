@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { getDepartmentTheme } from '../../config/departmentThemes';
 import { Button } from '../../components/ui/Button';
+import { DepartmentOfficersSection } from '../../components/admin/DepartmentOfficersSection';
 import { Building2, PlusCircle, CheckCircle2, XCircle, Key, Edit, RefreshCw, Eye, EyeOff, Copy, Check } from 'lucide-react';
 
 export const AdminDepartments = () => {
   const { role } = useAuth();
+  const { isLight } = useTheme();
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tempCreds, setTempCreds] = useState(null);
@@ -165,53 +169,76 @@ export const AdminDepartments = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {departments.map((d) => (
-                  <tr key={d.id || d._id} className="hover:bg-slate-900/40 transition">
-                    <td className="p-3.5 font-semibold text-white">
-                      <div className="flex items-center space-x-2">
-                        <Building2 className="w-4 h-4 text-indigo-400" />
-                        <span>{d.department_name}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{d.description}</div>
-                    </td>
-                    <td className="p-3.5 text-slate-300 font-mono">{d.department_email}</td>
-                    <td className="p-3.5 font-mono text-slate-400">{d.username}</td>
-                    <td className="p-3.5 font-mono font-bold text-amber-400">{d.active_workload || 0}</td>
-                    <td className="p-3.5 font-mono font-bold text-emerald-400">{d.resolved_count || 0}</td>
-                    <td className="p-3.5">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        d.active ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'
-                      }`}>
-                        {d.active ? 'ACTIVE' : 'DEACTIVATED'}
-                      </span>
-                    </td>
-                    {role === 'SUPER_ADMIN' && (
-                      <td className="p-3.5 text-slate-400 font-mono text-[11px]">
-                        {d.last_password_change
-                          ? new Date(d.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
-                          : 'Set (bcrypt)'}
+                {departments.map((d) => {
+                  const dTheme = getDepartmentTheme(d.department_name);
+                  return (
+                    <tr key={d.id || d._id} className="hover:bg-slate-900/40 transition">
+                      <td className="p-3.5 font-semibold text-white">
+                        <div className="flex items-center space-x-2.5">
+                          <div
+                            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: dTheme.primary, color: dTheme.onPrimary }}
+                            title={`${d.department_name} (${dTheme.primary})`}
+                          >
+                            <Building2 className="w-3.5 h-3.5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span>{d.department_name}</span>
+                              <span
+                                className="text-[9px] font-mono px-1.5 py-0.5 rounded border"
+                                style={{
+                                  backgroundColor: isLight ? dTheme.light.badgeBg : dTheme.dark.badgeBg,
+                                  color: isLight ? dTheme.light.badgeText : dTheme.dark.badgeText,
+                                  borderColor: `rgba(${dTheme.primaryRgb}, 0.35)`,
+                                }}
+                              >
+                                {dTheme.primary}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5 font-normal">{d.description}</div>
+                          </div>
+                        </div>
                       </td>
-                    )}
-                    <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        onClick={() => handleToggleActive(d)}
-                        className={`p-1.5 rounded-lg border text-xs transition ${
-                          d.active ? 'bg-rose-950/30 text-rose-400 border-rose-900/60 hover:bg-rose-950' : 'bg-emerald-950/30 text-emerald-400 border-emerald-900/60 hover:bg-emerald-950'
-                        }`}
-                        title={d.active ? 'Deactivate' : 'Activate'}
-                      >
-                        {d.active ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => { setTargetDept(d); setPwModal(true); }}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
-                        title="Reset Password"
-                      >
-                        <Key className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      <td className="p-3.5 text-slate-300 font-mono">{d.department_email}</td>
+                      <td className="p-3.5 font-mono text-slate-400">{d.username}</td>
+                      <td className="p-3.5 font-mono font-bold text-amber-400">{d.active_workload || 0}</td>
+                      <td className="p-3.5 font-mono font-bold text-emerald-400">{d.resolved_count || 0}</td>
+                      <td className="p-3.5">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          d.active ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'
+                        }`}>
+                          {d.active ? 'ACTIVE' : 'DEACTIVATED'}
+                        </span>
+                      </td>
+                      {role === 'SUPER_ADMIN' && (
+                        <td className="p-3.5 text-slate-400 font-mono text-[11px]">
+                          {d.last_password_change
+                            ? new Date(d.last_password_change).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+                            : 'Set (bcrypt)'}
+                        </td>
+                      )}
+                      <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          onClick={() => handleToggleActive(d)}
+                          className={`p-1.5 rounded-lg border text-xs transition ${
+                            d.active ? 'bg-rose-950/30 text-rose-400 border-rose-900/60 hover:bg-rose-950' : 'bg-emerald-950/30 text-emerald-400 border-emerald-900/60 hover:bg-emerald-950'
+                          }`}
+                          title={d.active ? 'Deactivate' : 'Activate'}
+                        >
+                          {d.active ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={() => { setTargetDept(d); setPwModal(true); }}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+                          title="Reset Password"
+                        >
+                          <Key className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -335,6 +362,8 @@ export const AdminDepartments = () => {
           </div>
         </div>
       )}
+
+      <DepartmentOfficersSection departments={departments} isSuperAdmin={role === 'SUPER_ADMIN'} />
     </div>
   );
 };

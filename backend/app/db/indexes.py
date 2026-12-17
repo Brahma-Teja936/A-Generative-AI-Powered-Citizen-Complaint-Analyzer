@@ -21,12 +21,28 @@ def create_indexes():
         mongo_db.users.create_index([("username", ASCENDING)], unique=True)
         mongo_db.users.create_index([("role", ASCENDING)])
         mongo_db.users.create_index([("active", ASCENDING)])
+        mongo_db.users.create_index([("account_status", ASCENDING)])
+
+        # 1b. user_sessions & revoked_tokens (session revocation support)
+        mongo_db.user_sessions.create_index([("user_id", ASCENDING)])
+        mongo_db.user_sessions.create_index([("jti", ASCENDING)])
+        mongo_db.revoked_tokens.create_index([("jti", ASCENDING)], unique=True)
+        mongo_db.revoked_tokens.create_index([("user_id", ASCENDING)])
 
         # 2. departments
         mongo_db.departments.create_index([("department_name", ASCENDING)], unique=True)
         mongo_db.departments.create_index([("username", ASCENDING)], unique=True)
         mongo_db.departments.create_index([("department_email", ASCENDING)], unique=True)
         mongo_db.departments.create_index([("active", ASCENDING)])
+        mongo_db.departments.create_index([("account_status", ASCENDING)])
+
+        # 2b. department_officers
+        mongo_db.department_officers.create_index([("email", ASCENDING)], unique=True)
+        mongo_db.department_officers.create_index([("username", ASCENDING)], unique=True)
+        mongo_db.department_officers.create_index([("employee_id", ASCENDING)], unique=True)
+        mongo_db.department_officers.create_index([("department_id", ASCENDING)])
+        mongo_db.department_officers.create_index([("account_status", ASCENDING)])
+        mongo_db.department_officers.create_index([("active", ASCENDING)])
 
         # 3. complaints (LIVE ONLY)
         mongo_db.complaints.create_index([("complaint_id", ASCENDING)], unique=True)
@@ -56,6 +72,9 @@ def create_indexes():
         mongo_db.notifications.create_index([("role", ASCENDING)])
         mongo_db.notifications.create_index([("is_read", ASCENDING)])
         mongo_db.notifications.create_index([("created_at", DESCENDING)])
+        mongo_db.notifications.create_index([("complaint_id", ASCENDING)])
+        mongo_db.notifications.create_index([("event_id", ASCENDING)])
+        mongo_db.notifications.create_index([("category", ASCENDING)])
 
         # 7. email_logs (IDEMPOTENCY: Unique compound index on complaint_id + email_type + event_id)
         mongo_db.email_logs.create_index(
@@ -90,6 +109,25 @@ def create_indexes():
         # 13. feedback
         mongo_db.feedback.create_index([("complaint_id", ASCENDING)], unique=True)
         mongo_db.feedback.create_index([("submitted_by", ASCENDING)])
+
+        # 14. password_recovery_requests & rate limiting
+        mongo_db.password_recovery_requests.create_index([("request_id", ASCENDING)], unique=True)
+        mongo_db.password_recovery_requests.create_index([("department_id", ASCENDING)])
+        mongo_db.password_recovery_requests.create_index([("status", ASCENDING)])
+        mongo_db.password_recovery_requests.create_index([("created_at", DESCENDING)])
+        mongo_db.recovery_rate_limits.create_index([("key", ASCENDING)])
+        mongo_db.recovery_rate_limits.create_index([("created_at", DESCENDING)])
+
+        # 15. department_tasks (independent departmental task records linked to a single complaint)
+        mongo_db.department_tasks.create_index([("task_id", ASCENDING)], unique=True)
+        mongo_db.department_tasks.create_index(
+            [("complaint_id", ASCENDING), ("department_id", ASCENDING)],
+            unique=True
+        )
+        mongo_db.department_tasks.create_index([("department_id", ASCENDING)])
+        mongo_db.department_tasks.create_index([("status", ASCENDING)])
+        mongo_db.department_tasks.create_index([("deadline_at", ASCENDING)])
+        mongo_db.department_tasks.create_index([("created_at", DESCENDING)])
 
         print("[CivicAI DB] All indexes created successfully.")
     except Exception as e:

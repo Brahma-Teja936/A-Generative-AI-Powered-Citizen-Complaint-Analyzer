@@ -1,16 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import api from '../services/api';
 import { 
   Shield, PlusCircle, ListOrdered, Bell, User, 
-  LogOut, Menu, X, Home 
+  LogOut, Menu, X, Home, Sun, Moon 
 } from 'lucide-react';
+import { NotificationBell } from '../components/ui/NotificationBell';
 
 export const ClientLayout = () => {
   const { user, logout } = useAuth();
+  const { isLight, toggleColorMode } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const loadUnread = async () => {
+      try {
+        const res = await api.get('/client/notifications');
+        if (!active) return;
+        const cnt = res.data?.unread_count ?? (res.data?.notifications || []).filter((n) => !n.is_read).length;
+        setUnreadCount(cnt);
+      } catch {
+        // ignore background poll errors
+      }
+    };
+    loadUnread();
+    const timer = setInterval(loadUnread, 8000);
+    window.addEventListener('focus', loadUnread);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', loadUnread);
+    };
+  }, [location.pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -21,7 +48,7 @@ export const ClientLayout = () => {
     { label: 'Citizen Portal', path: '/client/dashboard', icon: Home },
     { label: 'File New Complaint', path: '/client/new-complaint', icon: PlusCircle, highlight: true },
     { label: 'My Complaints', path: '/client/complaints', icon: ListOrdered },
-    { label: 'Notifications', path: '/client/notifications', icon: Bell },
+    { label: 'Notifications', path: '/client/notifications', icon: Bell, badge: unreadCount > 0 ? unreadCount : null },
     { label: 'My Profile', path: '/client/profile', icon: User },
   ];
 
@@ -55,19 +82,33 @@ export const ClientLayout = () => {
                     item.highlight
                       ? 'bg-civic-600 hover:bg-civic-500 text-white font-semibold shadow-lg shadow-civic-900/30 mr-2'
                       : active
-                      ? 'bg-slate-800 text-white'
+                      ? 'bg-civic-50 text-civic-700 border border-civic-200 font-semibold dark:bg-slate-800 dark:text-white dark:border-slate-700'
                       : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
+                  {item.badge && (
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
 
-            <div className="h-5 w-px bg-slate-800 mx-2" />
+            <div className="h-5 w-px bg-slate-300 dark:bg-slate-800 mx-2" />
 
-            <div className="flex items-center space-x-3 pl-2">
+            <div className="flex items-center space-x-2 pl-2">
+              <button
+                type="button"
+                onClick={toggleColorMode}
+                title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-lg transition"
+              >
+                {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-400" />}
+              </button>
+              <NotificationBell apiBase="/client" allPagePath="/client/notifications" />
               <span className="text-xs text-slate-300 font-medium">{user?.name}</span>
               <button
                 onClick={handleLogout}
@@ -107,6 +148,11 @@ export const ClientLayout = () => {
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
+                  {item.badge && (
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}

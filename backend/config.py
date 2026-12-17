@@ -53,9 +53,27 @@ class Config:
     # ML models directory
     MODELS_DIR = os.path.join(BASE_DIR, "models")
 
-    # AI Confidence Threshold
+    # AI Confidence & Emergency Sharing Thresholds
     AI_CONFIDENCE_THRESHOLD = float(os.getenv("AI_CONFIDENCE_THRESHOLD", 0.65))
+    SHARED_PRIMARY_CONFIDENCE_THRESHOLD = float(os.getenv("SHARED_PRIMARY_CONFIDENCE_THRESHOLD", 0.65))
+    SHARED_SECONDARY_CONFIDENCE_THRESHOLD = float(os.getenv("SHARED_SECONDARY_CONFIDENCE_THRESHOLD", 0.70))
+    CRITICAL_SHARED_SEVERITY_LEVELS = tuple(
+        s.strip().upper()
+        for s in os.getenv("CRITICAL_SHARED_SEVERITY_LEVELS", "HIGH,CRITICAL").split(",")
+        if s.strip()
+    )
+    TASK_ACK_DEADLINE_MINUTES = int(os.getenv("TASK_ACK_DEADLINE_MINUTES", 120))
+    CRITICAL_TASK_ACK_DEADLINE_MINUTES = int(os.getenv("CRITICAL_TASK_ACK_DEADLINE_MINUTES", 15))
 
     # Emergency Escalation Timeouts (minutes)
     EMERGENCY_ESCALATION_LEVEL1_MINUTES = int(os.getenv("EMERGENCY_ESCALATION_LEVEL1_MINUTES", 5))
     EMERGENCY_ESCALATION_LEVEL2_MINUTES = int(os.getenv("EMERGENCY_ESCALATION_LEVEL2_MINUTES", 15))
+
+    # Critical Handover Acknowledgement Timeout (minutes)
+    HANDOVER_ACK_TIMEOUT_MINUTES = int(os.getenv("HANDOVER_ACK_TIMEOUT_MINUTES", 10))
+
+    # Department Password Recovery & Temporary Credential Policies
+    TEMP_PASSWORD_EXPIRY_MINUTES = int(os.getenv("TEMP_PASSWORD_EXPIRY_MINUTES", 30))
+    RECOVERY_CODE_EXPIRY_MINUTES = int(os.getenv("RECOVERY_CODE_EXPIRY_MINUTES", 15))
+    RECOVERY_RATE_LIMIT_MAX = int(os.getenv("RECOVERY_RATE_LIMIT_MAX", 5))
+    RECOVERY_RATE_WINDOW_MINUTES = int(os.getenv("RECOVERY_RATE_WINDOW_MINUTES", 15))

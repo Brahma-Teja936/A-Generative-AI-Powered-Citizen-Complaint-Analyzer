@@ -1,3 +1,4 @@
+import datetime
 import json
 import re
 import urllib.parse
@@ -318,26 +319,58 @@ def _translate_offline_civic_lexicon(text: str, lang: str) -> str:
     return ""
 
 
+def _protect_entities(text: str):
+    """Mask phone numbers, voltages/measurements, dates, times, and numeric codes prior to translation."""
+    placeholders = {}
+    counter = 0
+
+    def _sub(pattern, s):
+        nonlocal counter
+
+        def _repl(match):
+            nonlocal counter
+            token = f"__CIVICENT_{counter}__"
+            placeholders[token] = match.group(0)
+            counter += 1
+            return token
+
+        return re.sub(pattern, _repl, s)
+
+    working = text
+    # Phone numbers (e.g. +91-9876543210, 9876543210)
+    working = _sub(r"(?:\+?\d{1,3}[\s-]?)?\b\d{10}\b", working)
+    # Voltages & measurements (11kV, 440V, 250m, 12km, 50mm, 100L)
+    working = _sub(r"\b\d+(?:\.\d+)?\s*(?:kV|KV|kv|V|MW|kW|km|KM|m|cm|mm|kg|liters|L)\b", working)
+    # ISO / slash dates and times (2026-12-14, 14/12/2026, 10:30 AM)
+    working = _sub(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}(?:\s?(?:AM|PM|am|pm))?\b", working)
+    return working, placeholders
+
+
+def _restore_entities(text: str, placeholders: dict) -> str:
+    restored = text
+    for token, original in (placeholders or {}).items():
+        restored = restored.replace(token, original)
+    return re.sub(r"\s+", " ", restored).strip()
+
+
 def translate_to_english(text: str, groq_client_func=None) -> dict:
     """
     Translates any supported language (Telugu, Hindi, regional/global languages, or romanized Telugu/Hindi)
-    into English while preserving original_text immutably.
-    Returns:
-        {
-            "original_text": text,
-            "original_language": lang,
-            "translated_text_en": translation,
-            "translation_status": "SUCCESS" | "PARTIAL" | "UNAVAILABLE",
-            "translation_source": "GROQ_LLM" | "GOOGLE_TRANSLATE" | "MYMEMORY" | "OFFLINE_LEXICON" | "DIRECT" | "NONE"
-        }
+    into English while preserving original_text immutably and attaching rich translation metadata.
     """
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
     if not text or not text.strip():
         return {
             "original_text": text or "",
             "original_language": "en",
             "translated_text_en": text or "",
             "translation_status": "SUCCESS",
-            "translation_source": "DIRECT"
+            "translation_source": "DIRECT",
+            "translation_provider": "DIRECT",
+            "translation_timestamp": now_iso,
+            "translation_confidence": 1.0,
+            "is_ai_generated": False,
+            "review_required": False,
         }
 
     lang = detect_language(text)
@@ -349,8 +382,15 @@ def translate_to_english(text: str, groq_client_func=None) -> dict:
             "original_language": "en",
             "translated_text_en": text,
             "translation_status": "SUCCESS",
-            "translation_source": "DIRECT"
+            "translation_source": "DIRECT",
+            "translation_provider": "DIRECT",
+            "translation_timestamp": now_iso,
+            "translation_confidence": 0.99,
+            "is_ai_generated": False,
+            "review_required": False,
         }
+
+    masked_text, placeholders = _protect_entities(text)
 
     # Tier 1: Groq LLM (best quality for any language including mixed/romanized text)
     if groq_client_func and Config.GROQ_API_KEY:
@@ -359,52 +399,80 @@ def translate_to_english(text: str, groq_client_func=None) -> dict:
                 system_prompt=(
                     "You are a civic complaint translator. Translate the user's text from any language "
                     "(including Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, Marathi, Urdu, or Romanized "
-                    "Telugu/Hindi) into clear, accurate English. Output ONLY the English translation."
+                    "Telugu/Hindi) into clear, accurate English. Keep tokens like __CIVICENT_0__ exact, and "
+                    "preserve proper names, landmarks, and addresses accurately. Output ONLY the English translation."
                 ),
-                user_prompt=text
+                user_prompt=masked_text
             )
             if translation and translation.strip() and not has_non_latin_script(translation):
+                restored = _restore_entities(translation.strip(), placeholders)
                 return {
                     "original_text": text,
                     "original_language": lang,
-                    "translated_text_en": translation.strip(),
+                    "translated_text_en": restored,
                     "translation_status": "SUCCESS",
-                    "translation_source": "GROQ_LLM"
+                    "translation_source": "GROQ_LLM",
+                    "translation_provider": f"Groq ({Config.GROQ_MODEL})",
+                    "translation_timestamp": now_iso,
+                    "translation_confidence": 0.92,
+                    "is_ai_generated": True,
+                    "review_required": False,
                 }
         except Exception as e:
             print(f"[CivicAI Translator Warning] Groq translation failed ({e}). Falling back.")
 
     # Tier 2a: Free Google Translate endpoint
-    gt = _translate_via_google_free(text, source_lang=lang)
+    gt = _translate_via_google_free(masked_text, source_lang=lang)
     if gt and not has_non_latin_script(gt):
+        restored = _restore_entities(gt, placeholders)
         return {
             "original_text": text,
             "original_language": lang,
-            "translated_text_en": gt,
+            "translated_text_en": restored,
             "translation_status": "SUCCESS",
-            "translation_source": "GOOGLE_TRANSLATE"
+            "translation_source": "GOOGLE_TRANSLATE",
+            "translation_provider": "Google Translate GTX",
+            "translation_timestamp": now_iso,
+            "translation_confidence": 0.85,
+            "is_ai_generated": True,
+            "review_required": False,
         }
 
     # Tier 2b: Free MyMemory endpoint
-    mm = _translate_via_mymemory(text, source_lang=lang)
+    mm = _translate_via_mymemory(masked_text, source_lang=lang)
     if mm and not has_non_latin_script(mm):
+        restored = _restore_entities(mm, placeholders)
         return {
             "original_text": text,
             "original_language": lang,
-            "translated_text_en": mm,
+            "translated_text_en": restored,
             "translation_status": "SUCCESS",
-            "translation_source": "MYMEMORY"
+            "translation_source": "MYMEMORY",
+            "translation_provider": "MyMemory API",
+            "translation_timestamp": now_iso,
+            "translation_confidence": 0.78,
+            "is_ai_generated": True,
+            "review_required": False,
         }
 
     # Tier 3: Offline civic lexicon translator (ensures Telugu/Hindi complaints work even completely offline)
-    offline = _translate_offline_civic_lexicon(text, lang)
+    offline = _translate_offline_civic_lexicon(masked_text, lang)
     if offline:
+        restored = _restore_entities(offline, placeholders)
+        word_cnt = len(re.findall(r"[a-zA-Z]{2,}", restored))
+        conf = round(min(0.80, 0.48 + (word_cnt * 0.05)), 2)
+        is_uncertain = conf < 0.65 or word_cnt < 3
         return {
             "original_text": text,
             "original_language": lang,
-            "translated_text_en": offline,
-            "translation_status": "SUCCESS",
-            "translation_source": "OFFLINE_LEXICON"
+            "translated_text_en": restored,
+            "translation_status": "PARTIAL" if is_uncertain else "SUCCESS",
+            "translation_source": "OFFLINE_LEXICON",
+            "translation_provider": "CivicAI Offline Civic Lexicon",
+            "translation_timestamp": now_iso,
+            "translation_confidence": conf,
+            "is_ai_generated": True,
+            "review_required": is_uncertain,
         }
 
     return {
@@ -412,5 +480,116 @@ def translate_to_english(text: str, groq_client_func=None) -> dict:
         "original_language": lang,
         "translated_text_en": text,
         "translation_status": "UNAVAILABLE",
-        "translation_source": "NONE"
+        "translation_source": "NONE",
+        "translation_provider": "NONE",
+        "translation_timestamp": now_iso,
+        "translation_confidence": 0.0,
+        "is_ai_generated": False,
+        "review_required": True,
     }
+
+
+LOCALIZED_NOTIFICATION_PREFIXES = {
+    "te": {
+        "COMPLAINT_SUBMITTED": "మీ ఫిర్యాదు విజయవంతంగా నమోదు చేయబడింది.",
+        "TRANSLATION_COMPLETED": "మీ ఫిర్యాదు భాషా ప్రాసెసింగ్ పూర్తయింది.",
+        "COMPLAINT_UNDER_REVIEW": "మీ ఫిర్యాదు పరిశీలనలో ఉంది.",
+        "DEPARTMENT_ASSIGNED": "మీ ఫిర్యాదు సంబంధిత శాఖకు కేటాయించబడింది.",
+        "DEPARTMENT_ACKNOWLEDGED": "సంబంధిత శాఖ మీ ఫిర్యాదును స్వీకరించింది.",
+        "SECONDARY_ACKNOWLEDGED": "సహాయక శాఖ మీ ఫిర్యాదును స్వీకరించింది.",
+        "INVESTIGATION_STARTED": "శాఖ మీ ఫిర్యాదుపై విచారణ ప్రారంభించింది.",
+        "WORK_IN_PROGRESS": "శాఖ మీ ఫిర్యాదుపై పని చేస్తోంది.",
+        "PROGRESS_UPDATED": "మీ ఫిర్యాదుకు సంబంధించిన తాజా పురోగతి నవీకరణ:",
+        "COMPLAINT_ON_HOLD": "మీ ఫిర్యాదు పని తాత్కాలికంగా నిలిపివేయబడింది.",
+        "WORK_RESUMED": "శాఖ మీ ఫిర్యాదుపై పనిని తిరిగి ప్రారంభించింది.",
+        "TRANSFER_APPROVED": "మీ ఫిర్యాదు మరొక శాఖకు బదిలీ చేయబడింది.",
+        "COMPLETION_REPORT_SUBMITTED": "శాఖ పూర్తి నివేదికను సమర్పించింది; సూపర్ అడ్మిన్ ధృవీకరణ పెండింగ్‌లో ఉంది.",
+        "AWAITING_VERIFICATION": "మీ ఫిర్యాదు సూపర్ అడ్మిన్ ధృవీకరణ కోసం వేచి ఉంది.",
+        "VERIFICATION_REJECTED": "సూపర్ అడ్మిన్ అదనపు పనిని అభ్యర్థించారు.",
+        "ADDITIONAL_INFO_REQUESTED": "మీ ఫిర్యాదుపై అదనపు సమాచారం లేదా ఆధారాలు అవసరం.",
+        "COMPLAINT_REOPENED": "మీ ఫిర్యాదు తిరిగి తెరవబడింది.",
+        "COMPLAINT_RESOLVED": "సూపర్ అడ్మిన్ ఆమోదం తర్వాత మీ ఫిర్యాదు విజయవంతంగా పరిష్కరించబడింది.",
+        "CRITICAL_EMERGENCY_ALERT": "మీ అత్యవసర ఫిర్యాదుపై తక్షణ చర్య ప్రారంభించబడింది.",
+    },
+    "hi": {
+        "COMPLAINT_SUBMITTED": "आपकी शिकायत सफलतापूर्वक दर्ज कर ली गई है।",
+        "TRANSLATION_COMPLETED": "आपकी शिकायत की भाषा प्रोसेसिंग पूरी हो गई है।",
+        "COMPLAINT_UNDER_REVIEW": "आपकी शिकायत की समीक्षा की जा रही है।",
+        "DEPARTMENT_ASSIGNED": "आपकी शिकायत संबंधित विभाग को सौंप दी गई है।",
+        "DEPARTMENT_ACKNOWLEDGED": "संबंधित विभाग ने आपकी शिकायत स्वीकार कर ली है।",
+        "SECONDARY_ACKNOWLEDGED": "सहायक विभाग ने आपकी शिकायत स्वीकार कर ली है।",
+        "INVESTIGATION_STARTED": "विभाग ने आपकी शिकायत की जांच शुरू कर दी है।",
+        "WORK_IN_PROGRESS": "विभाग आपकी शिकायत पर कार्य कर रहा है।",
+        "PROGRESS_UPDATED": "आपकी शिकायत पर नवीनतम प्रगति अपडेट:",
+        "COMPLAINT_ON_HOLD": "आपकी शिकायत पर कार्य अस्थायी रूप से रोका गया है।",
+        "WORK_RESUMED": "विभाग ने आपकी शिकायत पर कार्य फिर से शुरू कर दिया है।",
+        "TRANSFER_APPROVED": "आपकी शिकायत दूसरे विभाग को स्थानांतरित की गई है।",
+        "COMPLETION_REPORT_SUBMITTED": "विभाग ने कार्य पूर्ण होने की रिपोर्ट जमा कर दी है; सुपर एडमिन सत्यापन लंबित है।",
+        "AWAITING_VERIFICATION": "आपकी शिकायत सुपर एडमिन सत्यापन की प्रतीक्षा में है।",
+        "VERIFICATION_REJECTED": "सुपर एडमिन ने अतिरिक्त कार्य का अनुरोध किया है।",
+        "ADDITIONAL_INFO_REQUESTED": "आपकी शिकायत के लिए अतिरिक्त जानकारी या प्रमाण आवश्यक है।",
+        "COMPLAINT_REOPENED": "आपकी शिकायत फिर से खोली गई है।",
+        "COMPLAINT_RESOLVED": "सुपर एडमिन की स्वीकृति के बाद आपकी शिकायत सफलतापूर्वक हल हो गई है।",
+        "CRITICAL_EMERGENCY_ALERT": "आपकी आपातकालीन शिकायत पर तत्काल कार्रवाई शुरू कर दी गई है।",
+    },
+    "ta": {
+        "COMPLAINT_SUBMITTED": "உங்கள் புகார் வெற்றிகரமாக பதிவு செய்யப்பட்டது.",
+        "DEPARTMENT_ASSIGNED": "உங்கள் புகார் தொடர்புடைய துறைக்கு ஒதுக்கப்பட்டுள்ளது.",
+        "COMPLAINT_RESOLVED": "சூப்பர் அட்மின் ஒப்புதலுக்குப் பிறகு உங்கள் புகார் தீர்க்கப்பட்டது.",
+    },
+    "kn": {
+        "COMPLAINT_SUBMITTED": "ನಿಮ್ಮ ದೂರು ಯಶಸ್ವಿಯಾಗಿ ದಾಖಲಾಗಿದೆ.",
+        "DEPARTMENT_ASSIGNED": "ನಿಮ್ಮ ದೂರನ್ನು ಸಂಬಂಧಿಸಿದ ಇಲಾಖೆಗೆ ನಿಯೋಜಿಸಲಾಗಿದೆ.",
+        "COMPLAINT_RESOLVED": "ಸೂಪರ್ ಅಡ್ಮಿನ್ ಅನುಮೋದನೆಯ ನಂತರ ನಿಮ್ಮ ದೂರು ಪರಿಹರಿಸಲಾಗಿದೆ.",
+    },
+}
+
+
+def translate_notification_message(
+    text_en: str,
+    target_lang: str,
+    event_type: str = "",
+    complaint_id: str = None,
+    department_name: str = None,
+) -> dict:
+    """
+    Produces a localized notification summary in `target_lang` while preserving complaint IDs,
+    department names, and offering guaranteed fallback if external translation fails.
+    """
+    lang = (target_lang or "en").strip().lower()
+    if lang in {"", "en", "english"}:
+        return {"language": "en", "localized_text": text_en, "translated": False}
+
+    ev_key = (event_type or "").strip().upper()
+    lang_map = LOCALIZED_NOTIFICATION_PREFIXES.get(lang, {})
+    localized_prefix = lang_map.get(ev_key)
+
+    if not localized_prefix:
+        # Attempt quick online GTX translation (non-blocking short timeout) with entity protection
+        try:
+            masked, placeholders = _mask_entities(text_en)
+            url = (
+                "https://translate.googleapis.com/translate_a/single?client=gtx"
+                f"&sl=en&tl={urllib.parse.quote(lang)}&dt=t&q={urllib.parse.quote(masked[:600])}"
+            )
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                chunks = [item[0] for item in (data[0] or []) if item and item[0]]
+                joined = "".join(chunks).strip()
+                if joined:
+                    localized_prefix = _restore_entities(joined, placeholders)
+        except Exception:
+            localized_prefix = None
+
+    if not localized_prefix:
+        return {"language": "en", "localized_text": text_en, "translated": False}
+
+    context_bits = []
+    if complaint_id:
+        context_bits.append(f"[{complaint_id}]")
+    if department_name:
+        context_bits.append(f"({department_name})")
+    header = " ".join(context_bits)
+    full_localized = f"{header} {localized_prefix}".strip() if header else localized_prefix
+    return {"language": lang, "localized_text": full_localized, "translated": True}

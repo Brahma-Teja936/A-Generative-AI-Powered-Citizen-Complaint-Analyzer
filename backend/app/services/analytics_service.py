@@ -24,8 +24,11 @@ class AnalyticsService:
         total = db.complaints.count_documents(live_base)
         pending = db.complaints.count_documents({**live_base, "status": "SUBMITTED"})
         under_review = db.complaints.count_documents({**live_base, "status": "UNDER_REVIEW"})
+        emergency_review = db.complaints.count_documents({**live_base, "status": "EMERGENCY_REVIEW"})
         assigned = db.complaints.count_documents({**live_base, "status": "ASSIGNED"})
         in_progress = db.complaints.count_documents({**live_base, "status": {"$in": ["ACCEPTED", "IN_PROGRESS"]}})
+        awaiting_review = db.complaints.count_documents({**live_base, "status": "AWAITING_SUPER_ADMIN_REVIEW"})
+        shared_count = db.complaints.count_documents({**live_base, "routing_strategy": "SHARED"})
         high_priority = db.complaints.count_documents({**live_base, "priority": {"$in": ["HIGH", "VERY HIGH", "CRITICAL"]}})
         critical = db.complaints.count_documents({**live_base, "severity": "CRITICAL"})
         resolved = db.complaints.count_documents({**live_base, "status": {"$in": ["RESOLVED", "CLOSED"]}})
@@ -36,8 +39,11 @@ class AnalyticsService:
             "total": total,
             "pending": pending,
             "under_review": under_review,
+            "emergency_review": emergency_review,
             "assigned": assigned,
             "in_progress": in_progress,
+            "awaiting_review": awaiting_review,
+            "shared_count": shared_count,
             "high_priority": high_priority,
             "critical": critical,
             "resolved": resolved,

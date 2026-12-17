@@ -155,7 +155,7 @@ class EmailService:
         )
 
     @classmethod
-    def send_department_notification(cls, complaint: dict, dept_email: str):
+    def send_department_notification(cls, complaint: dict, dept_email: str, dept_id: str = None):
         cid = complaint.get("complaint_id")
         orig_lang = (complaint.get("original_language") or "en").upper()
         title_en = complaint.get("translated_title_en") or complaint.get("title") or ""
@@ -184,10 +184,11 @@ class EmailService:
         )
         assigned_at = complaint.get("assigned_at")
         assigned_suffix = assigned_at.isoformat() if isinstance(assigned_at, datetime.datetime) else str(assigned_at or "")
+        target_dept_key = str(dept_id or complaint.get("assigned_department_id") or dept_email)
         return cls.send_idempotent_email(
             complaint_id=cid,
             email_type="DEPARTMENT_NOTIFICATION",
-            event_id=f"assigned_{complaint.get('assigned_department_id')}_{assigned_suffix}",
+            event_id=f"assigned_{target_dept_key}_{assigned_suffix}",
             recipient=dept_email,
             subject=subject,
             body_text=body

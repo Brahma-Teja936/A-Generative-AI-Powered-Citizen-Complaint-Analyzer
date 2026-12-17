@@ -50,16 +50,31 @@ export const AuthProvider = ({ children }) => {
     return receivedUser;
   };
 
+  const clearLocalSession = () => {
+    setUser(null);
+    setToken(null);
+    localStorage.removeItem('civicai_token');
+    localStorage.removeItem('civicai_user');
+  };
+
   const logout = async () => {
     try {
       await api.post('/auth/logout');
     } catch (e) {
       // Ignore logout call errors
     } finally {
-      setUser(null);
-      setToken(null);
-      localStorage.removeItem('civicai_token');
-      localStorage.removeItem('civicai_user');
+      clearLocalSession();
+    }
+  };
+
+  const updateSession = (newToken, newUser) => {
+    if (newToken) {
+      setToken(newToken);
+      localStorage.setItem('civicai_token', newToken);
+    }
+    if (newUser) {
+      setUser(newUser);
+      localStorage.setItem('civicai_user', JSON.stringify(newUser));
     }
   };
 
@@ -83,6 +98,8 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        clearLocalSession,
+        updateSession,
         hasPermission
       }}
     >

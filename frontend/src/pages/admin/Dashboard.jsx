@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
+import { DepartmentPasswordRecoverySection } from '../../components/admin/DepartmentPasswordRecoverySection';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
   PieChart, Pie, Cell, Legend, CartesianGrid, LabelList 
@@ -14,8 +17,25 @@ const COLORS = ['#0c8fe9', '#a855f7', '#f59e0b', '#ef4444', '#10b981', '#6366f1'
 const SEV_COLORS = { LOW: '#10b981', MEDIUM: '#f59e0b', HIGH: '#f97316', CRITICAL: '#ef4444' };
 
 export const AdminDashboard = () => {
+  const { isLight } = useTheme();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const gridStroke = isLight ? '#e2e8f0' : '#1e293b';
+  const tickFill = isLight ? '#4B5563' : '#CBD5E1';
+  const labelFill = isLight ? '#1F2937' : '#F9FAFB';
+  const pieStroke = isLight ? '#ffffff' : '#0f172a';
+  const tooltipContentStyle = {
+    backgroundColor: isLight ? '#ffffff' : '#020617',
+    borderColor: isLight ? '#cbd5e1' : '#334155',
+    borderRadius: '12px',
+    fontSize: '12px',
+    color: isLight ? '#1F2937' : '#F9FAFB',
+    boxShadow: isLight ? '0 10px 25px -5px rgba(15, 23, 42, 0.12)' : '0 10px 25px -5px rgba(0, 0, 0, 0.6)',
+  };
+  const tooltipItemStyle = { color: isLight ? '#1F2937' : '#F9FAFB' };
+  const tooltipLabelStyle = { color: isLight ? '#1F2937' : '#F9FAFB', fontWeight: 700 };
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -102,6 +122,38 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
+      {/* Intelligent Routing Queue Quick Links */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <Link to="/admin/complaints?queue=PENDING_ASSIGNMENT" className="glass-card p-3.5 rounded-2xl border border-slate-800 hover:border-civic-500/50 transition flex items-center justify-between">
+          <div>
+            <div className="text-slate-400 text-[11px]">Pending Assignment</div>
+            <div className="font-bold text-lg text-amber-400 font-mono">{summary.pending || 0}</div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-slate-500" />
+        </Link>
+        <Link to="/admin/complaints?queue=EMERGENCY_REVIEW" className="glass-card p-3.5 rounded-2xl border border-rose-900/60 hover:border-rose-500/60 transition flex items-center justify-between">
+          <div>
+            <div className="text-rose-300 text-[11px] font-semibold">Emergency Review Queue</div>
+            <div className="font-bold text-lg text-rose-400 font-mono">{summary.emergency_review || 0}</div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-rose-400" />
+        </Link>
+        <Link to="/admin/complaints?queue=SHARED" className="glass-card p-3.5 rounded-2xl border border-indigo-900/50 hover:border-indigo-500/50 transition flex items-center justify-between">
+          <div>
+            <div className="text-slate-400 text-[11px]">Shared Multi-Dept</div>
+            <div className="font-bold text-lg text-indigo-400 font-mono">{summary.shared_count || 0}</div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-indigo-400" />
+        </Link>
+        <Link to="/admin/complaints?queue=AWAITING_REVIEW" className="glass-card p-3.5 rounded-2xl border border-teal-900/50 hover:border-teal-500/50 transition flex items-center justify-between">
+          <div>
+            <div className="text-slate-400 text-[11px]">Awaiting Final Review</div>
+            <div className="font-bold text-lg text-teal-400 font-mono">{summary.awaiting_review || 0}</div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-teal-400" />
+        </Link>
+      </div>
+
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Department Distribution */}
@@ -119,15 +171,17 @@ export const AdminDashboard = () => {
                     <stop offset="100%" stopColor="#0284c7" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10, fill: '#cbd5e1' }} angle={-25} textAnchor="end" />
-                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis dataKey="name" stroke={tickFill} tick={{ fontSize: 10, fill: tickFill }} angle={-25} textAnchor="end" />
+                <YAxis stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', fontSize: '12px', color: '#f8fafc' }}
-                  cursor={{ fill: 'rgba(56, 189, 248, 0.08)' }}
+                  contentStyle={tooltipContentStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
+                  cursor={{ fill: isLight ? 'rgba(14, 165, 233, 0.08)' : 'rgba(56, 189, 248, 0.08)' }}
                 />
                 <Bar dataKey="value" name="Complaints" fill="url(#dashDeptGrad)" radius={[8, 8, 0, 0]} animationDuration={700}>
-                  <LabelList dataKey="value" position="top" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={labelFill} fontSize={11} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -154,7 +208,7 @@ export const AdminDashboard = () => {
                   innerRadius={52}
                   outerRadius={82}
                   paddingAngle={4}
-                  stroke="#0f172a"
+                  stroke={pieStroke}
                   strokeWidth={2}
                   dataKey="value"
                   animationDuration={700}
@@ -164,7 +218,9 @@ export const AdminDashboard = () => {
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', fontSize: '12px', color: '#f8fafc' }}
+                  contentStyle={tooltipContentStyle}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
               </PieChart>
@@ -196,7 +252,7 @@ export const AdminDashboard = () => {
                   <td className="py-3 font-mono text-emerald-400">{d.resolved}</td>
                   <td className="py-3">
                     <div className="flex items-center space-x-2">
-                      <div className="w-24 bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                      <div className="w-24 bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
                         <div className="bg-civic-500 h-1.5 rounded-full" style={{ width: `${d.resolution_pct}%` }} />
                       </div>
                       <span className="font-mono text-[11px] text-slate-300">{d.resolution_pct}%</span>
@@ -208,6 +264,8 @@ export const AdminDashboard = () => {
           </table>
         </div>
       </div>
+
+      {user?.role === 'SUPER_ADMIN' && <DepartmentPasswordRecoverySection />}
     </div>
   );
 };

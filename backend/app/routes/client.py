@@ -5,6 +5,7 @@ from backend.app.extensions import Database, serialize_doc
 from backend.app.middleware.auth import roles_required
 from backend.app.services.complaint_service import ComplaintService
 from backend.app.services.notification_service import NotificationService
+from backend.app.services.account_service import AccountService, serialize_safe_user
 from backend.app.utils.helpers import save_uploaded_file, parse_pagination
 
 client_bp = Blueprint("client", __name__)
@@ -128,13 +129,19 @@ def get_my_complaint(complaint_id):
     if not complaint:
         return jsonify({"error": "Complaint not found or unauthorized access"}), 404
 
-    # Fetch feedback if already provided
+    # Fetch feedback and official progress history
     db = Database.get_db()
     feedback = db.feedback.find_one({"complaint_id": complaint_id}) if db is not None else None
+    progress_history = (
+        list(db.complaint_progress.find({"complaint_id": complaint_id}).sort("created_at", -1))
+        if db is not None
+        else []
+    )
 
     return jsonify({
         "complaint": complaint,
-        "feedback": serialize_doc(feedback)
+        "feedback": serialize_doc(feedback),
+        "progress_history": serialize_doc(progress_history),
     }), 200
 
 @client_bp.route("/complaints/<complaint_id>/feedback", methods=["POST"])
@@ -185,14 +192,34 @@ def delete_my_complaint(complaint_id):
 def get_notifications():
     user = getattr(g, "current_user", {})
     user_id = str(user.get("id"))
-    notifs = NotificationService.get_user_notifications(user_id=user_id, role="CLIENT")
-    return jsonify({"notifications": notifs}), 200
+    unread_only = str(request.args.get("unread_only", "")).lower() in {"1", "true", "yes"}
+    category = (request.args.get("category") or "").strip().upper() or None
+    page, page_size = parse_pagination(request.args, default_page=1, default_size=50)
+    notifs = NotificationService.get_user_notifications(
+        user_id=user_id,
+        role="CLIENT",
+        unread_only=unread_only,
+        category=category,
+        page=page,
+        page_size=page_size,
+    )
+    unread_count = NotificationService.count_unread(user_id=user_id, role="CLIENT")
+    return jsonify({"notifications": notifs, "unread_count": unread_count}), 200
+
+@client_bp.route("/notifications/read-all", methods=["PUT"])
+@roles_required("CLIENT")
+def mark_all_notifications_read():
+    user = getattr(g, "current_user", {})
+    updated = NotificationService.mark_all_as_read(str(user.get("id")), role="CLIENT")
+    return jsonify({"message": "All notifications marked as read", "updated_count": updated}), 200
 
 @client_bp.route("/notifications/<notif_id>/read", methods=["PUT"])
 @roles_required("CLIENT")
 def mark_notification_read(notif_id):
     user = getattr(g, "current_user", {})
-    NotificationService.mark_as_read(notif_id, str(user.get("id")))
+    ok = NotificationService.mark_as_read(notif_id, str(user.get("id")), role="CLIENT")
+    if not ok:
+        return jsonify({"error": "Notification not found or unauthorized"}), 404
     return jsonify({"message": "Marked as read"}), 200
 
 @client_bp.route("/notifications/<notif_id>", methods=["DELETE"])
@@ -222,6 +249,109 @@ def clear_all_notifications_endpoint():
 @roles_required("CLIENT")
 def get_profile():
     user = getattr(g, "current_user", {})
-    safe = serialize_doc(user)
-    safe.pop("password_hash", None)
-    return jsonify({"profile": safe}), 200
+    return jsonify({"profile": serialize_safe_user(user)}), 200
+
+
+@client_bp.route("/account/deactivate", methods=["POST"])
+@roles_required("CLIENT")
+def deactivate_my_account():
+    user = getattr(g, "current_user", {})
+    claims = getattr(g, "jwt_claims", {}) or {}
+    actor_id = str(user.get("id"))
+    data = request.get_json(silent=True) or {}
+
+    requested_id = data.get("user_id") or data.get("citizen_id")
+    if requested_id is not None and str(requested_id) != actor_id:
+        AccountService.record_audit_attempt(
+            action="CITIZEN_ACCOUNT_UNAUTHORIZED_ATTEMPT",
+            citizen_id=str(requested_id),
+            actor_id=actor_id,
+            actor_role="CLIENT",
+            reason=data.get("reason", ""),
+            ip_address=request.remote_addr,
+            details={"attempted_action": "SELF_DEACTIVATE_IDOR"},
+        )
+        return jsonify({"error": "Forbidden: you can only deactivate your own account."}), 403
+
+    if data.get("confirm") is not True:
+        AccountService.record_audit_attempt(
+            action="CITIZEN_ACCOUNT_ACTION_FAILED",
+            citizen_id=actor_id,
+            actor_id=actor_id,
+            actor_role="CLIENT",
+            reason=data.get("reason", ""),
+            ip_address=request.remote_addr,
+            details={"attempted_action": "SELF_DEACTIVATE", "error": "Missing explicit confirmation"},
+        )
+        return jsonify({"error": "Explicit confirmation is required to deactivate your account."}), 400
+
+    res, code = AccountService.deactivate_citizen(
+        target_user_id=actor_id,
+        actor_id=actor_id,
+        actor_role="CLIENT",
+        reason=data.get("reason", ""),
+        password=data.get("password", ""),
+        require_password=True,
+        current_jti=claims.get("jti"),
+        ip_address=request.remote_addr,
+    )
+    return jsonify(res), code
+
+
+@client_bp.route("/account/delete", methods=["POST"])
+@client_bp.route("/account", methods=["DELETE"])
+@roles_required("CLIENT")
+def delete_my_account():
+    user = getattr(g, "current_user", {})
+    claims = getattr(g, "jwt_claims", {}) or {}
+    actor_id = str(user.get("id"))
+    data = request.get_json(silent=True) or {}
+
+    requested_id = data.get("user_id") or data.get("citizen_id")
+    if requested_id is not None and str(requested_id) != actor_id:
+        AccountService.record_audit_attempt(
+            action="CITIZEN_ACCOUNT_UNAUTHORIZED_ATTEMPT",
+            citizen_id=str(requested_id),
+            actor_id=actor_id,
+            actor_role="CLIENT",
+            reason=data.get("reason", ""),
+            ip_address=request.remote_addr,
+            details={"attempted_action": "SELF_DELETE_IDOR"},
+        )
+        return jsonify({"error": "Forbidden: you can only delete your own account."}), 403
+
+    if data.get("confirm") is not True:
+        AccountService.record_audit_attempt(
+            action="CITIZEN_ACCOUNT_ACTION_FAILED",
+            citizen_id=actor_id,
+            actor_id=actor_id,
+            actor_role="CLIENT",
+            reason=data.get("reason", ""),
+            ip_address=request.remote_addr,
+            details={"attempted_action": "SELF_DELETE", "error": "Missing explicit confirmation"},
+        )
+        return jsonify({"error": "Explicit confirmation is required to delete your account."}), 400
+
+    if "confirmation_text" in data and str(data.get("confirmation_text") or "").strip().upper() != "DELETE":
+        AccountService.record_audit_attempt(
+            action="CITIZEN_ACCOUNT_ACTION_FAILED",
+            citizen_id=actor_id,
+            actor_id=actor_id,
+            actor_role="CLIENT",
+            reason=data.get("reason", ""),
+            ip_address=request.remote_addr,
+            details={"attempted_action": "SELF_DELETE", "error": "Invalid confirmation_text"},
+        )
+        return jsonify({"error": "Please type DELETE to confirm account deletion."}), 400
+
+    res, code = AccountService.delete_citizen(
+        target_user_id=actor_id,
+        actor_id=actor_id,
+        actor_role="CLIENT",
+        reason=data.get("reason", ""),
+        password=data.get("password", ""),
+        require_password=True,
+        current_jti=claims.get("jti"),
+        ip_address=request.remote_addr,
+    )
+    return jsonify(res), code

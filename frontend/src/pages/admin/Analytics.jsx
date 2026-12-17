@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
   PieChart, Pie, Cell, Legend, CartesianGrid, LabelList 
@@ -9,8 +10,24 @@ import { BarChart3, TrendingUp, MapPin, Building2, ShieldAlert } from 'lucide-re
 const COLORS = ['#0c8fe9', '#a855f7', '#f59e0b', '#ef4444', '#10b981', '#6366f1', '#ec4899', '#14b8a6'];
 
 export const AdminAnalytics = () => {
+  const { isLight } = useTheme();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  const gridStroke = isLight ? '#e2e8f0' : '#1e293b';
+  const tickFill = isLight ? '#4B5563' : '#CBD5E1';
+  const labelFill = isLight ? '#1F2937' : '#F9FAFB';
+  const pieStroke = isLight ? '#ffffff' : '#0f172a';
+  const tooltipContentStyle = {
+    backgroundColor: isLight ? '#ffffff' : '#020617',
+    borderColor: isLight ? '#cbd5e1' : '#334155',
+    borderRadius: '12px',
+    fontSize: '12px',
+    color: isLight ? '#1F2937' : '#F9FAFB',
+    boxShadow: isLight ? '0 10px 25px -5px rgba(15, 23, 42, 0.12)' : '0 10px 25px -5px rgba(0, 0, 0, 0.6)',
+  };
+  const tooltipItemStyle = { color: isLight ? '#1F2937' : '#F9FAFB' };
+  const tooltipLabelStyle = { color: isLight ? '#1F2937' : '#F9FAFB', fontWeight: 700 };
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -76,12 +93,12 @@ export const AdminAnalytics = () => {
                     <stop offset="100%" stopColor="#7e22ce" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10, fill: '#cbd5e1' }} angle={-25} textAnchor="end" />
-                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} cursor={{ fill: 'rgba(192, 132, 252, 0.08)' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis dataKey="name" stroke={tickFill} tick={{ fontSize: 10, fill: tickFill }} angle={-25} textAnchor="end" />
+                <YAxis stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
+                <Tooltip contentStyle={tooltipContentStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: 'rgba(192, 132, 252, 0.08)' }} />
                 <Bar dataKey="value" name="Complaints" fill="url(#catBarGrad)" radius={[8, 8, 0, 0]} animationDuration={700}>
-                  <LabelList dataKey="value" position="top" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={labelFill} fontSize={11} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -105,7 +122,7 @@ export const AdminAnalytics = () => {
                   innerRadius={52}
                   outerRadius={80}
                   paddingAngle={4}
-                  stroke="#0f172a"
+                  stroke={pieStroke}
                   strokeWidth={2}
                   dataKey="value"
                   label
@@ -115,7 +132,7 @@ export const AdminAnalytics = () => {
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} />
+                <Tooltip contentStyle={tooltipContentStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -134,12 +151,12 @@ export const AdminAnalytics = () => {
                     <stop offset="100%" stopColor="#059669" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis dataKey="name" stroke="#64748b" tick={{ fontSize: 10, fill: '#cbd5e1' }} angle={-20} textAnchor="end" />
-                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '12px', color: '#f8fafc' }} cursor={{ fill: 'rgba(16, 185, 129, 0.08)' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis dataKey="name" stroke={tickFill} tick={{ fontSize: 10, fill: tickFill }} angle={-20} textAnchor="end" />
+                <YAxis stroke={tickFill} tick={{ fontSize: 11, fill: tickFill }} allowDecimals={false} />
+                <Tooltip contentStyle={tooltipContentStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} cursor={{ fill: 'rgba(16, 185, 129, 0.08)' }} />
                 <Bar dataKey="value" name="Complaints" fill="url(#urgBarGrad)" radius={[8, 8, 0, 0]} animationDuration={700}>
-                  <LabelList dataKey="value" position="top" fill="#e2e8f0" fontSize={11} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={labelFill} fontSize={11} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

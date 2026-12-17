@@ -9,15 +9,16 @@ export const Button = ({
   className = '',
   ...props
 }) => {
-  const base = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed';
+  const base = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-transparent disabled:opacity-50 disabled:cursor-not-allowed';
 
   const variants = {
     primary: 'bg-civic-600 hover:bg-civic-500 text-white shadow-lg shadow-civic-900/30 focus:ring-civic-500',
-    secondary: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 focus:ring-slate-500',
+    department: 'dept-btn-primary font-semibold',
+    secondary: 'dept-btn-secondary bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 focus:ring-slate-500',
     danger: 'bg-rose-700 hover:bg-rose-600 text-white shadow-lg shadow-rose-950/40 focus:ring-rose-500',
     emergency: 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-bold shadow-xl shadow-red-950/50 border border-red-500/50 animate-pulse focus:ring-red-500',
     success: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/30 focus:ring-emerald-500',
-    ghost: 'hover:bg-slate-800 text-slate-300 focus:ring-slate-500'
+    ghost: 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white focus:ring-slate-500'
   };
 
   const sizes = {
