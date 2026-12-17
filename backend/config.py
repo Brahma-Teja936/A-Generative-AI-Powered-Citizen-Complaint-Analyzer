@@ -12,8 +12,16 @@ class Config:
     # Flask settings
     SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     FLASK_ENV = os.getenv("FLASK_ENV", "development")
-    DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
+    _default_debug = "False" if FLASK_ENV.lower() == "production" else "True"
+    DEBUG = (
+        False
+        if FLASK_ENV.lower() == "production"
+        else os.getenv("DEBUG", _default_debug).lower() in ("true", "1", "yes")
+    )
     PORT = int(os.getenv("PORT", 5000))
+    CORS_ORIGINS = [
+        o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()
+    ] or ["*"]
 
     # MongoDB Atlas / Local MongoDB
     MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/civicai_db")

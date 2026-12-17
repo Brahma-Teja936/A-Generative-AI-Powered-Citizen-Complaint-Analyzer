@@ -44,8 +44,10 @@ frontend/build/
 *.key
 *.cert
 *.crt
+*.p12
+*.pfx
 
-# Logs, Coverage & Local DBs
+# Logs, Coverage, Backups & Local DBs
 logs/
 *.log
 .coverage
@@ -53,6 +55,10 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+*.bak
+*.dump
+backend/instance/
+instance/
 
 # Uploads & Storage
 uploads/*

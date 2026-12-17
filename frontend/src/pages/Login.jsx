@@ -42,11 +42,6 @@ export const Login = () => {
     }
   };
 
-  const autofillDemoCitizen = () => {
-    setEmail("citizen@civicai.gov");
-    setPassword("citizen123");
-  };
-
   return (
     <div className="auth-page-wrapper">
       <div className="auth-card">
@@ -105,20 +100,6 @@ export const Login = () => {
             )}
           </button>
         </form>
-
-        {/* Demo Shortcut */}
-        <div className="demo-credentials-box">
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-            <ShieldCheck size={16} color="#2563eb" />
-            <strong style={{ fontSize: "0.82rem", color: "#1e293b" }}>Quick Demo Access:</strong>
-          </div>
-          <p style={{ margin: "0 0 8px", fontSize: "0.78rem", color: "#64748b" }}>
-            Use the pre-configured demo citizen account to explore:
-          </p>
-          <button type="button" onClick={autofillDemoCitizen} className="btn-autofill">
-            Autofill Demo Citizen (citizen@civicai.gov)
-          </button>
-        </div>
 
         {/* Footer Links */}
         <div className="auth-footer">

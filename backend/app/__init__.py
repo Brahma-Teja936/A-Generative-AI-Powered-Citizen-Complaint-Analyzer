@@ -14,8 +14,8 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
 
-    # Enable Cross-Origin Resource Sharing
-    CORS(app, resources={r"/api/*": {"origins": "*"}, r"/uploads/*": {"origins": "*"}})
+    # Enable Cross-Origin Resource Sharing (configurable via CORS_ORIGINS for production)
+    CORS(app, resources={r"/api/*": {"origins": Config.CORS_ORIGINS}, r"/uploads/*": {"origins": Config.CORS_ORIGINS}})
 
     # Initialize Database Connection
     Database.initialize(app)
@@ -175,6 +175,14 @@ def create_app(config_class=Config):
             return jsonify({"error": "Forbidden"}), 403
 
         return send_from_directory(Config.UPLOAD_FOLDER, filename)
+
+    @app.errorhandler(413)
+    def handle_payload_too_large(_err):
+        return jsonify({"error": "Uploaded payload exceeds maximum allowed size."}), 413
+
+    @app.errorhandler(500)
+    def handle_internal_error(_err):
+        return jsonify({"error": "An internal server error occurred."}), 500
 
     # Health check endpoint
     @app.route('/api/health')

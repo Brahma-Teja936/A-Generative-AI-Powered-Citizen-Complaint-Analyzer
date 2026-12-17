@@ -28,9 +28,11 @@ class Database:
             cls.db = client[db_name]
             print(f"[CivicAI DB] Successfully connected to MongoDB database: {db_name}")
         except Exception as e:
+            import re
             cls.client = None
             cls.db = None
-            print(f"[CivicAI DB WARNING] Could not connect to MongoDB: {e}")
+            safe_err = re.sub(r"mongodb(\+srv)?://[^@\s]+@", r"mongodb\1://<REDACTED>@", str(e))
+            print(f"[CivicAI DB WARNING] Could not connect to MongoDB: {safe_err}")
             print("[CivicAI DB NOTE] If using MongoDB Atlas, verify that your current public IP is added to the Atlas Network Access list (0.0.0.0/0 or current IP).")
 
     @classmethod

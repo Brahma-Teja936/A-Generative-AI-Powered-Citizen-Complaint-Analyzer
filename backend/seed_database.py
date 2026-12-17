@@ -48,6 +48,8 @@ def seed_database():
 
         # 2. Create Users (Admin and Citizen)
         print("\n[2/4] Seeding Users...")
+        demo_admin_pw = os.getenv("DEMO_ADMIN_PASSWORD") or os.urandom(12).hex()
+        demo_citizen_pw = os.getenv("DEMO_CITIZEN_PASSWORD") or os.urandom(12).hex()
         # Admin User
         admin = User.query.filter_by(email="admin@civicai.gov").first()
         if not admin:
@@ -58,12 +60,12 @@ def seed_database():
                 role="admin",
                 location="City Hall, Municipal Center"
             )
-            admin.set_password("admin123")
+            admin.set_password(demo_admin_pw)
             db.session.add(admin)
-            print("  + Added Admin User: admin@civicai.gov (Password: admin123) [DEVELOPMENT ONLY]")
+            print("  + Added Admin User: admin@civicai.gov [DEVELOPMENT ONLY]")
         else:
             admin.role = "admin"
-            admin.set_password("admin123")
+            admin.set_password(demo_admin_pw)
 
         # Citizen User
         citizen = User.query.filter_by(email="citizen@civicai.gov").first()
@@ -75,11 +77,11 @@ def seed_database():
                 role="citizen",
                 location="Sector 4, Central Ward, Metropolis"
             )
-            citizen.set_password("citizen123")
+            citizen.set_password(demo_citizen_pw)
             db.session.add(citizen)
-            print("  + Added Citizen User: citizen@civicai.gov (Password: citizen123) [DEVELOPMENT ONLY]")
+            print("  + Added Citizen User: citizen@civicai.gov [DEVELOPMENT ONLY]")
         else:
-            citizen.set_password("citizen123")
+            citizen.set_password(demo_citizen_pw)
 
         db.session.commit()
 
@@ -210,9 +212,7 @@ def seed_database():
 
         print("\n[4/4] Seed complete!")
         print("=" * 60)
-        print("DEMO CREDENTIALS (DEVELOPMENT ONLY):")
-        print("  Admin   : admin@civicai.gov   / admin123")
-        print("  Citizen : citizen@civicai.gov / citizen123")
+        print("DEVELOPMENT SEED COMPLETE (passwords configured via DEMO_ADMIN_PASSWORD / DEMO_CITIZEN_PASSWORD).")
         print("=" * 60)
 
 if __name__ == "__main__":

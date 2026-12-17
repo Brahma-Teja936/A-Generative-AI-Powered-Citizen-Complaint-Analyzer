@@ -33,11 +33,6 @@ export const AdminLogin = () => {
     }
   };
 
-  const autofillDemoAdmin = () => {
-    setEmail("admin@civicai.gov");
-    setPassword("admin123");
-  };
-
   return (
     <div className="auth-page-wrapper" style={{ backgroundColor: "#0f172a" }}>
       <div className="auth-card" style={{ borderColor: "#334155" }}>
@@ -102,27 +97,6 @@ export const AdminLogin = () => {
           </button>
         </form>
 
-        <div className="demo-credentials-box">
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-            <Building2 size={16} color="#2563eb" />
-            <strong style={{ fontSize: "0.82rem", color: "#1e293b" }}>Admin Demo Credentials:</strong>
-          </div>
-          <p style={{ margin: "0 0 8px", fontSize: "0.78rem", color: "#64748b" }}>
-            Pre-configured administrative account for evaluation:
-          </p>
-          <button type="button" onClick={autofillDemoAdmin} className="btn-autofill">
-            Autofill Admin (admin@civicai.gov / admin123)
-          </button>
-        </div>
-
-        <div className="auth-footer">
-          <p>
-            Are you a citizen?{" "}
-            <Link to="/login" className="auth-link">
-              Citizen Portal Login
-            </Link>
-          </p>
-        </div>
       </div>
     </div>
   );

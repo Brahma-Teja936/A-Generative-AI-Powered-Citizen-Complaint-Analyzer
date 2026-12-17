@@ -30,12 +30,13 @@ services:
       - DEBUG=False
       - MONGO_URI=mongodb://mongodb:27017/civicai_db
       - MONGO_DB_NAME=civicai_db
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production-flask-secret}
-      - JWT_SECRET=${JWT_SECRET:-change-me-in-production-jwt-secret}
+      - SECRET_KEY=${SECRET_KEY:-}
+      - JWT_SECRET=${JWT_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - INITIAL_SUPER_ADMIN_EMAIL=${INITIAL_SUPER_ADMIN_EMAIL:-superadmin@civicai.gov}
+      - INITIAL_SUPER_ADMIN_EMAIL=${INITIAL_SUPER_ADMIN_EMAIL:-}
       - INITIAL_SUPER_ADMIN_USERNAME=${INITIAL_SUPER_ADMIN_USERNAME:-superadmin}
-      - INITIAL_SUPER_ADMIN_PASSWORD=${INITIAL_SUPER_ADMIN_PASSWORD:-ChangeMeSuperAdmin@2026!}
+      - INITIAL_SUPER_ADMIN_PASSWORD=${INITIAL_SUPER_ADMIN_PASSWORD:-}
       - PORT=5000
     depends_on:
       - mongodb
